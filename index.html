@@ -588,7 +588,7 @@ const QS = new URLSearchParams(location.search), FRAMED = QS.get('framed') || ''
    phone-sized window */
 const matchLayout = st => !MATCH.mode || MATCH.mode === 'off' ? '' : MATCH.mode !== 'cols' ? 'single' : st.dark && st.drPlace === 'columns' ? 'page' : st.dark && (st.drPlace === 'scroll' || st.drPlace === 'skein') ? 'multi' : 'single';
 if (FRAMED) {      // inside a phone-sized window: no scroll bars (the phone shows none either)
-  const st = document.createElement('style'); st.textContent = 'html,body,*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}'; document.head.append(st);
+  const st = document.createElement('style'); st.textContent = 'html,body,*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}' + (FOLLOW ? '#foot,#sentCount,#chapNav,#progress,#noteBtn,#panel,#toast{display:none!important}' : ''); document.head.append(st);      /* the columns after the first: text only, one menu (the first column's) for all */
 }
 if (FOLLOW) {      // a following column: shows, never saves
   Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {};
@@ -608,7 +608,7 @@ if (FOLLOW) {      // a following column: shows, never saves
       fr.forEach((f, i) => { f.width = MATCH.w; f.height = h; f.style.left = (i * (MATCH.w * k + G)) + 'px'; f.style.top = '0'; f.style.transform = `scale(${k})`; });
     };
     fit(); addEventListener('resize', fit); fr[0].addEventListener('load', () => fr[0].contentWindow.focus());
-    addEventListener('message', e => { if (e.source === fr[0]?.contentWindow && e.data?.pr === 'pos') fr.slice(1).forEach((f, i) => f.contentWindow?.postMessage({ ...e.data, k: i + 1 }, '*')); });
+    addEventListener('message', e => { if (e.data?.pr === 'need') { fr[0]?.contentWindow?.postMessage({ pr: 'need' }, '*'); return; } if (e.source === fr[0]?.contentWindow && e.data?.pr === 'pos') fr.slice(1).forEach((f, i) => f.contentWindow?.postMessage({ ...e.data, k: i + 1 }, '*')); });
     addEventListener('keydown', e => { try { fr[0].contentWindow.focus(); fr[0].contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, bubbles: true })); e.preventDefault(); } catch {} });
     throw new Error('Paragraph Reader is shown in phone-sized windows');
   } }
@@ -1057,7 +1057,7 @@ const MODEHIST = { get: () => { try { return JSON.parse(localStorage.getItem('pr
     for (;;) { try { localStorage.setItem('pr-modes-hist', JSON.stringify(h)); break; } catch { if (h.length <= 1) break; h.pop(); } } } catch {} } };
 try { const h = MODEHIST.get(); if (!h.length || Date.now() - h[0].at > 864e5) MODEHIST.add('daily'); } catch {}
 const modesOut = () => (set.presets || []).map(p => ({ ...p, s: stripDev(p.s) }));
-const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { localStorage.setItem('pr-settings', JSON.stringify(set)); const mj = JSON.stringify(modesOut()), mw = localStorage.getItem('pr-modes'); localStorage.setItem('pr-modes', mj); if (mw && mw !== mj && performance.now() > 5000) { localStorage.setItem('pr-modes-t', String(Date.now())); window.cloudSoon?.(); } } catch {} };
+const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { if (FRAMED && !FOLLOW && MATCH.mode && MATCH.mode !== 'off' && set.cur) { const dp = devPart(set); MATCH.modes ||= {}; if (JSON.stringify(dp) !== JSON.stringify(MATCH.modes[set.cur] || MATCH.live)) { MATCH.modes[set.cur] = dp; localStorage.setItem('pr-match', JSON.stringify(MATCH)); } } } catch {} try { localStorage.setItem('pr-settings', JSON.stringify(set)); const mj = JSON.stringify(modesOut()), mw = localStorage.getItem('pr-modes'); localStorage.setItem('pr-modes', mj); if (mw && mw !== mj && performance.now() > 5000) { localStorage.setItem('pr-modes-t', String(Date.now())); window.cloudSoon?.(); } } catch {} };
 const FONTS = { literata: '"Literata", Georgia, serif', georgia: 'Georgia, "Times New Roman", serif', sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 const hoverMode = () => set.input === 'hover' || (set.input === 'auto' && !set.dark && !FRAMED && matchMedia('(hover: hover) and (pointer: fine)').matches);      /* the dark room, and the phone's screen on a computer, go by taps and keys, never by pointing */
 /* sentences only: the sentence is the only highlight; no paragraph card, number line or paragraph fading */
@@ -3806,7 +3806,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.89';
+const APP_VERSION = '1.90';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4567,6 +4567,11 @@ function matchSwitch() {      // the placement now wants another layout: the who
 /* the first column tells the others where it is; each shows the stretch after the one before it */
 if (FRAMED === 'multi' && !FOLLOW) { const sr = scrRender; scrRender = function () { const r = sr.apply(this, arguments);
   try { if (SC && R) { const span = innerHeight - Math.max(PG.mt, 30) - Math.max(PG.mb, 30); window.parent.postMessage({ pr: 'pos', id: R.id, spine: R.spine, y: SC.y, span, cur: set.cur }, '*'); } } catch {} return r; }; }
+if (FOLLOW) {
+  addEventListener('storage', e => { if (e.key === 'pr-settings' || e.key === 'pr-match') { clearTimeout(window._rl); window._rl = setTimeout(() => location.reload(), 500); } });      // a change made from the menu: this column too
+  setTimeout(() => { try { window.parent.postMessage({ pr: 'need' }, '*'); } catch {} }, 1500);
+}
+if (FRAMED === 'multi' && !FOLLOW) addEventListener('message', e => { if (e.data?.pr === 'need') try { scrRender(); } catch {} });
 if (FOLLOW) { let busy = false, last = null;
   addEventListener('message', async e => { const d = e.data; if (d?.pr !== 'pos') return; last = d; if (busy) return; busy = true;
     try { for (let g = 0; g < 4 && last; g++) { const m = last; last = null;
