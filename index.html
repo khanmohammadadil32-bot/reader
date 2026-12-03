@@ -501,7 +501,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 #dlg { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0006; padding: 20px; }
 #dlg .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; max-width: 22rem; display: grid; gap: 14px; }
 #dlg .row { display: flex; gap: 10px; justify-content: flex-end; }
-#toast { position: fixed; left: 50%; bottom: calc(20px + var(--sab)); translate: -50% 0; z-index: 70; background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: .9rem; max-width: 90vw; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + var(--sab)); translate: -50% 0; z-index: 120; background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: .9rem; max-width: 90vw; }
 </style>
 </head>
 <body>
@@ -578,6 +578,22 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 
 <script>
 'use strict';
+/* "Match my phone" on a computer: the app shown inside a window the size of the phone's screen (in CSS pixels, so the
+   same lines, breaks and page turns), either at that size in the middle of the screen or scaled up to fill it. The
+   framed copy is the real app (same storage); this outer page only holds the frame. */
+const MATCH = (() => { try { return JSON.parse(localStorage.getItem('pr-match') || '{}') || {}; } catch { return {}; } })();
+const FRAMED = new URLSearchParams(location.search).has('framed');
+const COLS_HERE = (() => { try { const st = JSON.parse(localStorage.getItem('pr-settings') || '{}'); return MATCH.mode === 'cols' && st.dark && st.drPlace === 'columns'; } catch { return false; } })();
+if (!window.AndroidApp && !FRAMED && window.top === window && MATCH.w && MATCH.h && (MATCH.mode === 'scale' || MATCH.mode === 'frame' || MATCH.mode === 'cols' && !COLS_HERE)) {
+  const u = new URL(location.href); u.searchParams.set('framed', '1');
+  document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;left:50%;top:50%;border:0;transform-origin:50% 50%;background:#000;box-shadow:0 0 0 1px #222}</style></head><body><iframe allow="clipboard-write"></iframe></body>';
+  const f = document.querySelector('iframe'); f.width = MATCH.w; f.height = MATCH.h; f.src = u.toString();
+  const fit = () => { const k = MATCH.mode === 'scale' ? Math.min(innerWidth / MATCH.w, innerHeight / MATCH.h) : Math.min(1, innerWidth / MATCH.w, innerHeight / MATCH.h); f.style.transform = `translate(-50%,-50%) scale(${k})`; };
+  fit(); addEventListener('resize', fit); f.addEventListener('load', () => f.contentWindow.focus());
+  // keys pressed with the pointer outside the frame still turn the pages
+  addEventListener('keydown', e => { try { f.contentWindow.focus(); f.contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, bubbles: true })); e.preventDefault(); } catch {} });
+  throw new Error('Paragraph Reader is shown in a phone-sized frame');
+}
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= ZIP ================= */
@@ -1016,10 +1032,16 @@ const DEVICE_KEYS = ['fs', 'lh', 'measure', 'psp', 'pgap2', 'footfs', 'full', 't
 const devPart = s => { const o = {}; s = s || {}; for (const k of DEVICE_KEYS) if (k in s) o[k] = s[k]; for (const [g, ks] of Object.entries(DEVICE_SUB)) if (s[g]) for (const k of ks) if (k in s[g]) (o[g] ||= {})[k] = s[g][k]; return o; };
 const stripDev = s => { const c = JSON.parse(JSON.stringify(s || {})); for (const k of DEVICE_KEYS) delete c[k]; for (const [g, ks] of Object.entries(DEVICE_SUB)) if (c[g]) for (const k of ks) delete c[g][k]; return c; };
 const withDev = (s, d) => { const c = JSON.parse(JSON.stringify(s || {})); for (const [k, v] of Object.entries(d || {})) c[k] = DEVICE_SUB[k] ? { ...(c[k] || {}), ...v } : v; return c; };
+/* the last dozen versions of this device's modes, kept here: once a day, and before anything replaces them */
+const MODEHIST = { get: () => { try { return JSON.parse(localStorage.getItem('pr-modes-hist') || '[]'); } catch { return []; } },
+  add(why) { try { const h = MODEHIST.get(), j = JSON.stringify(set.presets || []); if (!set.presets?.length || h[0] && JSON.stringify(h[0].presets) === j) return;
+    h.unshift({ at: Date.now(), why, cur: set.cur, presets: JSON.parse(j) }); while (h.length > 12) h.pop();
+    for (;;) { try { localStorage.setItem('pr-modes-hist', JSON.stringify(h)); break; } catch { if (h.length <= 1) break; h.pop(); } } } catch {} } };
+try { const h = MODEHIST.get(); if (!h.length || Date.now() - h[0].at > 864e5) MODEHIST.add('daily'); } catch {}
 const modesOut = () => (set.presets || []).map(p => ({ ...p, s: stripDev(p.s) }));
 const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { localStorage.setItem('pr-settings', JSON.stringify(set)); const mj = JSON.stringify(modesOut()), mw = localStorage.getItem('pr-modes'); localStorage.setItem('pr-modes', mj); if (mw && mw !== mj && performance.now() > 5000) { localStorage.setItem('pr-modes-t', String(Date.now())); window.cloudSoon?.(); } } catch {} };
 const FONTS = { literata: '"Literata", Georgia, serif', georgia: 'Georgia, "Times New Roman", serif', sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
-const hoverMode = () => set.input === 'hover' || (set.input === 'auto' && matchMedia('(hover: hover) and (pointer: fine)').matches);
+const hoverMode = () => set.input === 'hover' || (set.input === 'auto' && !set.dark && !FRAMED && matchMedia('(hover: hover) and (pointer: fine)').matches);      /* the dark room, and the phone's screen on a computer, go by taps and keys, never by pointing */
 /* sentences only: the sentence is the only highlight; no paragraph card, number line or paragraph fading */
 const sentOnly = () => set.pace === 'sentence' && !hoverMode();
 const groupMode = () => set.pace === 'group';
@@ -1249,7 +1271,7 @@ function scrBuild(key, cs, fz, w) {
     if (!cur || cur.p !== s._p || Math.abs(top - cur.top) > lh * .5) { cur = { top, p: s._p, a: wd.length, b: wd.length, x0: r.left - mr.left, x1: 0, norm: !big }; lines.push(cur); }
     else if (!big && !cur.norm) { cur.top = top; cur.norm = true; }      // a bigger first word misjudges the line's top: the first ordinary word sets it
     const par = s.parentElement; let f = s._num ? 'font-size:.6em;font-weight:500;color:color-mix(in srgb, currentColor 50%, transparent);' : fsC.get(par);
-    if (f === undefined) { const c2 = getComputedStyle(par), z = parseFloat(c2.fontSize) / fz; f = (c2.fontStyle === 'italic' ? 'font-style:italic;' : '') + (+c2.fontWeight >= 600 ? 'font-weight:700;' : '') + (c2.fontVariantCaps === 'small-caps' ? 'font-variant:small-caps;' : '') + (z > 1.01 ? `font-size:${z.toFixed(3)}em;` : ''); fsC.set(par, f); }
+    if (f === undefined) { const c2 = getComputedStyle(par), z = parseFloat(c2.fontSize) / fz; f = (c2.fontStyle === 'italic' ? 'font-style:italic;' : '') + (+c2.fontWeight >= 600 ? 'font-weight:700;' : '') + (c2.fontVariantCaps === 'small-caps' ? 'font-variant:small-caps;' : '') + (Math.abs(z - 1) > .01 ? `font-size:${z.toFixed(3)}em;` : '');      /* smaller too: books that fake small capitals with <small> */ fsC.set(par, f); }
     wd.push({ t: s.textContent, x: r.left - mr.left, r: r.right - mr.left, g: s._g, f, top: r.top - mr.top, h: r.height, k: s._g - pre[s._p] });
     cur.b = wd.length; cur.x1 = r.right - mr.left;
   });
@@ -1502,6 +1524,7 @@ function skeinRender(S, L) {
       if (!P[i]) continue; seen.add(i);
       const [top, s1] = P[i], h = gv[i][1] - gv[i][0], xa = S.left - pad, xb = S.left - pad + (S.w + 2 * pad) * s1,      // held to the left column, shrinking toward the right
         ya = top - pad * s1, yb = top + (h + pad) * s1, o = Math.max(.35, op(i));
+      if (![xa, xb, ya, yb].every(Number.isFinite)) continue;      // not laid out yet (a book just opened): drawn on the next frame
       let e = S.kEl.get(i);
       if (!e) {
         const pc = S.cards.filter(c => S.gk.indexOf(c.g) === i), g = document.createElementNS(NS, 'g'), r = document.createElementNS(NS, 'rect');
@@ -1666,7 +1689,7 @@ function colCard() {
   if (!R || !R.paras.length) return colHide();
   let L = $('#cols');
   if (!L) { L = document.createElement('div'); L.id = 'cols'; L.innerHTML = '<div class="cflow"></div>'; $('#reader').append(L); }
-  const n = Math.max(1, Math.min(6, +set.colN || 4)), [sT, sR, sB, sL] = safeInsets(), cv = (k, d) => +set[k] >= 0 ? +set[k] : d;
+  const n = Math.max(1, Math.min(MATCH.mode === 'cols' && !window.AndroidApp ? 16 : 6, +set.colN || 4)), [sT, sR, sB, sL] = safeInsets(), cv = (k, d) => +set[k] >= 0 ? +set[k] : d;
   const side = cv('colSide', 24), lo = sT + cv('colTop', 24), hi = innerHeight - sB - cv('colBot', 34), W = innerWidth - sL - sR - 2 * side, H = hi - lo, gap = cv('colGap', 22);
   document.body.classList.toggle('colLow', cv('colBot', 34) < set.footfs * 2.3);      // text down into the footer: its page and chapter words step aside
   const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
@@ -1961,7 +1984,10 @@ function placeDark0(card, p) {
   if (!big.length) return;
   const top = rs => Math.min(...rs.map(x => x.getBoundingClientRect().top)), bot = rs => Math.max(...rs.map(x => x.getBoundingClientRect().bottom));
   const sc = $('#sentCount'), lo = Math.max(PG.mt, sc && !sc.hidden ? sc.getBoundingClientRect().bottom + 10 : 0);
-  const h = bot(big) - top(big), hi = Math.max(lo, innerHeight - PG.mb - h);
+  let h = bot(big) - top(big); const room = innerHeight - PG.mb - lo;
+  // a sentence too long for the screen at this size (a phone held upright): made smaller until it fits, never cut off
+  for (let k = 0; k < 4 && h > room && room > 40; k++) { const fz = parseFloat(card.style.fontSize) || parseFloat(getComputedStyle(card).fontSize); card.style.fontSize = (fz * Math.max(.4, room / h) * .97).toFixed(2) + 'px'; h = bot(big) - top(big); }
+  const hi = Math.max(lo, innerHeight - PG.mb - h);
   let want;
   if (set.drPlace === 'dynamic') {
     const g = sentIndex(), seed = (R.spine || 0) * 7919, at = k => hash01(seed + k);
@@ -2693,6 +2719,7 @@ async function showLibrary() {
   try { if (location.hash) history.replaceState(null, '', location.pathname); } catch {}
   $('#storeNote').hidden = await DB.ok();
   $$('#shelfMode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === (showLibrary.v || 'books'))));
+  { const q = $('#libQ'), rp = cloudCfg().repo; if (q.value && (q.value === rp || q.value === syncCfg().gist || /^[\w.-]+\/[\w.-]+$/.test(q.value) && q.value.includes(rp?.split('/')[0] || '\u0000'))) q.value = ''; }
   libToolsSync(); const notesV = showLibrary.v === 'notes'; $('#libTools').hidden = $('#libFilter').hidden = notesV;
   if (notesV) { $('#books').className = 'nlist'; for (const id of ['recent', 'shelfHead', 'groupHead', 'drop', 'selbar', 'exEmpty']) { const e = document.getElementById(id); if (e) e.hidden = true; } return showNoteShelf(); }
   const op = OPENED.get(), exV = showLibrary.v === 'extracts', all = (await DB.all('meta') || []).filter(b => !!b.ex === exV).map(b => ({ ...b, opened: op[b.id] || b.opened })).sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
@@ -3761,7 +3788,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.77';
+const APP_VERSION = '1.87';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -3788,6 +3815,7 @@ function UI(pane, again) {
       const short = opts.every(([, l]) => String(l).length <= 2);
       const g = E('div', 'seg' + (short ? ' tight' : opts.length >= 5 ? ' sm' : '')); g.setAttribute('role', 'group'); if (label) g.setAttribute('aria-label', label);
       for (const [v, l] of opts) { const b = btn('', l); b.setAttribute('aria-pressed', String(cur === v)); b.onclick = () => pick(v); g.append(b); }
+      if (hint && typeof hint === 'object') hint = hint[cur] || '';      // a note for each choice: the chosen one's
       r.append(g); if (hint) r.append(E('p', 'unote', hint)); host.append(r); return r;
     },
     toggle(label, cur, pick, hint) {
@@ -3896,6 +3924,44 @@ function addTemplate(id, focus) {
   const np = { id: 'p' + Date.now().toString(36), name, focus, s: templateSettings(id) };
   P.push(np); PUI.tpl = false; saveSet(); usePreset(np.id);
 }
+/* Modes rebuilt from what was worked out for each placement (v0.95–v1.67), after the v1.75 sync lost the originals:
+   each starts from the dark room with fades and changes only what that track settled on. This device's sizes are used. */
+/* text sizes measured off the user's own screenshots: Skein (and the Scroll engine it shares) 10 px × 1.5 = about 15 px on
+   screen, line spacing 1.5; Page / Descend 13 px × 1.5; Columns 10 px */
+const REBUILT_SIZE = { 'Scroll · ruler': [6, 1.5, 110], 'Scroll · sentence sets': [6, 1.5, 110], 'Skein': [6, 1.5, 110], 'Skein · flat, black': [6, 1.5, 110], 'Page · sentence by sentence': [8, 1.5], 'Descend · page shown': [8, 1.5], 'Columns · five across': [6, 1.5] };      /* measured against the header line in the user's screenshots (their phone draws 3 pixels per CSS pixel: about 4.9 CSS px a letter in Skein, 5.5 in Page) */      // (110 em: the whole width of the screen, as in your screenshot)
+const REBUILT = [
+  ['Scroll · ruler', 3, { drPlace: 'scroll', drSMode: 'ruler', drSShade: 'taper', drSShadow: 2, drSRead: 'trace', drSAhead: 'glimpse', drSPos: 50 }],
+  ['Scroll · sentence sets', 3, { drPlace: 'scroll', drSMode: 'sets', drSShade: 'levels', drSUnlit: 'sentence', drSRead: 'trace', drSAhead: 'glimpse', drSPos: 50 }],
+  ['Skein', 3, { drPlace: 'skein', drKgs: 3, drKpp: 3, drKjoin: 'thread', drKlook: 'plain', drKlit: 72, drKzoom: true, drSPos: 50, sline: true }],
+  ['Skein · flat, black', 3, { drPlace: 'skein', drKgs: 3, drKpp: 3, drKjoin: 'thread', drKlook: 'black', drKlit: 72, drKzoom: false, drSPos: 50, sline: true }],
+  ['Page · sentence by sentence', 4, { drPlace: 'page', sline: true, drRead: true, zoom: 1.5 }, { trace: 0 }],
+  ['Descend · page shown', 4, { drPlace: 'descend', drTrail: true, drRead: true, sline: true }],
+  ['Columns · five across', 4, { drPlace: 'columns', colN: 5, colSide: 6, colTop: 6, colBot: 22, colGap: 18, colRule: true }],
+  ['Group of eighteen', 1, null]];
+/* text size, line spacing, line length, gap and sentence size of what is in use now, copied into every saved mode */
+function sizesEverywhere() {
+  initPresets(); const cp = curPreset(); if (cp) cp.s = snapSet();
+  const st = S_(), keys = ['fs', 'lh', 'measure', 'zoom'];
+  for (const p of set.presets) { if (p === cp) continue; for (const k of keys) if (set[k] != null) p.s[k] = set[k]; p.s.sent = { ...(p.s.sent || {}), gap: st.gap, trace: p.s.sent?.trace ?? st.trace }; }
+  saveSet(); toast(`Text size ${set.fs} px, line spacing ${set.lh}, sentence size ${(+set.zoom || 1).toFixed(2)}× now in all ${set.presets.length} modes.`, 5000);
+}
+/* v1.81 added the rebuilt modes at whatever size the phone had then (the starter size, far too big): bring them down once */
+try { if (!localStorage.getItem('pr-rebuilt-fix5')) { let n = 0; for (const p of set.presets || []) { const z = REBUILT_SIZE[p.name]; if (z && p.s) { p.s.fs = z[0]; p.s.lh = z[1]; p.s.zoom = 1.5; if (z[2]) p.s.measure = z[2]; n++; } }
+  localStorage.setItem('pr-rebuilt-fix1', '1'); localStorage.setItem('pr-rebuilt-fix5', '1'); if (n) { const cp = curPreset(); const z = cp && REBUILT_SIZE[cp.name]; if (z) { set.fs = z[0]; set.lh = z[1]; set.zoom = 1.5; if (z[2]) set.measure = z[2]; } localStorage.setItem('pr-settings', JSON.stringify(set)); } } } catch {}
+try { if (!localStorage.getItem('pr-rebuilt-fix1')) { let n = 0; for (const p of set.presets || []) if (REBUILT.some(r => r[0] === p.name && r[2]) && +p.s?.fs > 13) { p.s.fs = 12; p.s.lh = 1.5; n++; }
+  localStorage.setItem('pr-rebuilt-fix1', '1'); if (n) { const cp = curPreset(); if (cp && REBUILT.some(r => r[0] === cp.name && r[2])) { set.fs = cp.s.fs; set.lh = cp.s.lh; } localStorage.setItem('pr-settings', JSON.stringify(set)); } } } catch {}
+function addRebuilt() {
+  initPresets(); const cp = curPreset(); if (cp) cp.s = snapSet();
+  const taken = new Set(set.presets.map(p => p.name)); let n = 0;
+  for (const [name, focus, over, sub] of REBUILT) {
+    if (taken.has(name)) continue;
+    let s;
+    if (!over) { s = templateSettings('g9'); s.gs = 18; if (s.cards) delete s.cards[18]; }
+    else { s = templateSettings('flow'); Object.assign(s, { fs: (REBUILT_SIZE[name] || [12])[0], lh: (REBUILT_SIZE[name] || [0, 1.5])[1], zoom: 1.5 }, REBUILT_SIZE[name]?.[2] ? { measure: REBUILT_SIZE[name][2] } : {}, over); if (sub) s.sent = { ...(s.sent || {}), ...sub }; }      // 12 px: read off the last screenshot of your own Page mode
+    set.presets.push({ id: 'p' + Date.now().toString(36) + n, name, focus, s }); n++;
+  }
+  saveSet(); renderSettings(); toast(n ? `Added ${n} rebuilt modes, at focus levels 1, 3 and 4.` : 'They are all here already.', 5000);
+}
 function initPresets() {
   if (Array.isArray(set.presets) && set.presets.length && curPreset()) return;
   const copy = o => JSON.parse(JSON.stringify(o));
@@ -3929,8 +3995,8 @@ function usePreset(id) {
   initPresets(); if (id === set.cur) return;
   const P = set.presets, to = P.find(p => p.id === id); if (!to) return;
   const cp = curPreset(); if (cp) cp.s = snapSet();
-  set = { ...DEFAULTS, ...JSON.parse(JSON.stringify(to.s)), presets: P, cur: id };
-  PUI.view = to.focus; changed('all'); toast(`${to.name} · focus ${to.focus}`);
+  set = { ...DEFAULTS, ...JSON.parse(JSON.stringify(to.s)), presets: P, cur: id }; matchApply();
+  PUI.view = to.focus; changed('all'); matchSwitch(); toast(`${to.name} · focus ${to.focus}`);
 }
 function newPreset(focus) {       // a copy of what is in use now, filed under this level, and switched to
   initPresets();
@@ -3993,6 +4059,11 @@ function renderSettings() {
       br.append(u.E('span', 'ul', ''), del); ed.append(br);
     }
     const add = u.btn('uadd', '+ Save what I have now as a new set here'); add.onclick = () => newPreset(PUI.view); u.add(add);
+    if (!set.presets?.some(p => p.name === REBUILT[0][0])) { const rb = u.btn('uadd', '+ Add the modes rebuilt from our sessions'); rb.onclick = addRebuilt; u.add(rb); }
+    if (MODEHIST.get().length) { const hb = u.btn('uadd', '↺ Earlier versions of my modes…'); hb.onclick = async () => {
+      const h = MODEHIST.get(), why = { daily: 'daily copy', 'before modes came from another device': 'before another device changed them', 'before an import': 'before an import' };
+      const v = await sheet('Put back my modes as they were…', h.map((x, i) => ({ v: i, icon: '↺', label: new Date(x.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ` — ${x.presets.length} modes`, sub: (why[x.why] || x.why) + ': ' + x.presets.map(p => p.name).join(', ') })));
+      if (v == null) return; try { const n = importBundle({ app: 'paragraph-reader', presets: h[v].presets, cur: h[v].cur }); toast(`Put back ${n} modes.`); } catch (e) { toast(e.message); } }; u.add(hb); }
     const rm = u.btn('uadd', (PUI.tpl ? '− ' : '+ ') + 'Add a ready-made set here'); rm.setAttribute('aria-expanded', String(PUI.tpl)); rm.onclick = () => { PUI.tpl = !PUI.tpl; renderSettings(); }; u.add(rm);
     if (PUI.tpl) { const box = u.add(u.E('div', 'ufoldb'));
       for (const [id, name, desc] of TEMPLATES) { const b = u.btn('utpl'); b.dataset.tpl = id; b.append(u.E('b', '', name), u.E('small', '', desc)); b.onclick = () => addTemplate(id, PUI.view); box.append(b); } }
@@ -4105,6 +4176,7 @@ function importBundle(b) {
   if (!b || b.app !== 'paragraph-reader' || !Array.isArray(b.presets) || !b.presets.length || !b.presets.every(x => x && x.id && x.name != null && x.s && typeof x.s === 'object' && !Array.isArray(x.s)))
     throw new Error('That is not a Paragraph Reader settings file');
   try { localStorage.setItem('pr-settings-backup', JSON.stringify({ at: new Date().toISOString(), presets: set.presets, cur: set.cur })); } catch {}
+  MODEHIST.add('before an import');
   const P = JSON.parse(JSON.stringify(b.presets)).map(x => ({ id: String(x.id), name: String(x.name).slice(0, 40), focus: Math.max(0, Math.min(FOCUS - 1, x.focus | 0)), s: x.s }));
   const name = curPreset()?.name, to = P.find(x => x.name === name) || P.find(x => x.id === b.cur) || P[0];      // stay on the set of the same name if there is one
   set = { ...DEFAULTS, ...JSON.parse(JSON.stringify(to.s)), presets: P, cur: to.id };
@@ -4190,7 +4262,7 @@ async function cloudCommit(files, msg) {
   await cgh('/git/refs/heads/' + br, { method: 'PATCH', body: JSON.stringify({ sha: cm.sha }) });
 }
 const emptyIdx = () => ({ v: 1, books: {}, read: {}, notes: {}, stars: {}, opened: {} });
-async function cloudFetchIdx() { const raw = await cget('i.bin'); const x = raw ? JSON.parse(new TextDecoder().decode(await dec(raw))) : emptyIdx(); for (const k of ['books', 'read', 'notes', 'stars', 'opened']) x[k] ||= {}; CLOUD.idx = x; CLOUD.at = Date.now(); return x; }
+async function cloudFetchIdx() { const raw = await cget('i.bin'); const x = raw ? JSON.parse(new TextDecoder().decode(await dec(raw))) : emptyIdx(); for (const k of ['books', 'read', 'notes', 'stars', 'opened', 'devices']) x[k] ||= {}; CLOUD.idx = x; CLOUD.at = Date.now(); return x; }
 /* what this device has that is newer than the index */
 async function cloudLocal(x) {
   let changed = false; const dev = deviceName();
@@ -4202,17 +4274,28 @@ async function cloudLocal(x) {
   }
   { const t = +localStorage.getItem('pr-modes-t') || 0; if (t > (x.modes?.t || 0) || !x.modes && set.presets?.length) { x.modes = { t: t || 1, list: modesOut() }; changed = true; } }      // the modes travel; sizes stay
   const op = OPENED.get(); for (const [id, t] of Object.entries(op)) if (t > (x.opened[id] || 0)) { x.opened[id] = t; changed = true; }      // "latest read" travels too
+  if (!FRAMED && (window.AndroidApp || matchMedia('(pointer: coarse)').matches)) {      // a phone or tablet: its screen and sizes, for "Match my phone" on a computer
+    const me = x.devices[dev] || {}, land = innerWidth > innerHeight;
+    const prof = { ...me, [land ? 'land' : 'port']: [innerWidth, innerHeight], live: devPart(set), modes: Object.fromEntries((set.presets || []).map(p => [p.id, devPart(p.s)])) };
+    if (JSON.stringify(prof) !== JSON.stringify(me)) { x.devices[dev] = { ...prof, t: Date.now() }; changed = true; }
+  }
   const g = await DB.get('state', 'general-notes').catch(() => null), gn = x.notes['general-notes'];
   if (g?.at && (!gn || g.at > gn.at)) { x.notes['general-notes'] = { html: g.html || '', text: g.text || '', at: g.at }; changed = true; }
   return changed;
 }
 /* what the index has that is newer than this device: notes and stars come straight in; places are offered, not forced */
 async function cloudApply(x) {
+  if (!window.AndroidApp && MATCH.dev && x.devices?.[MATCH.dev]) { const p = x.devices[MATCH.dev], dm = phoneDims(p);
+    if (JSON.stringify([p.live, p.modes]) !== JSON.stringify([MATCH.live, MATCH.modes])) { Object.assign(MATCH, { live: p.live, modes: p.modes }, dm ? { w: dm[0], h: dm[1] } : {}); try { localStorage.setItem('pr-match', JSON.stringify(MATCH)); } catch {} matchApply(); applySettings(); if (R) { paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); } } }
   const mt = +localStorage.getItem('pr-modes-t') || 0;
   if (x.modes?.t > mt && Array.isArray(x.modes.list)) try {      // newer modes from another device: this device's sizes kept in each
+    try { localStorage.setItem('pr-settings-backup', JSON.stringify({ at: new Date().toISOString(), presets: set.presets, cur: set.cur })); } catch {}      // so "Put back" can undo it
+    MODEHIST.add('before modes came from another device');
     const loc = new Map((set.presets || []).map(p => [p.id, p])), dev = devPart(set);
     const list = x.modes.list.map(r => ({ ...r, s: withDev(r.s, devPart(loc.get(r.id)?.s || dev)) }));
-    if (!mt) for (const p of set.presets || []) if (!list.some(r => r.id === p.id)) list.push(p);      // the first time: none of this device's own modes lost
+    for (const p of set.presets || []) { if (list.some(r => r.id === p.id)) continue;      // modes only ever arrive: one this device has is never taken away by another device
+      const same = list.find(r => r.name === p.name); if (same) { if (set.cur === p.id) set.cur = same.id; continue; }      // (the same starter mode made on each device: one, not two)
+      list.push(p); }
     set.presets = list; const cp = curPreset();
     if (cp) { const keep = { levels: set.levels, level: set.level, presets: set.presets, cur: set.cur }, live = withDev(stripDev(cp.s), dev); for (const k of Object.keys(set)) delete set[k]; Object.assign(set, live, keep); }
     localStorage.setItem('pr-settings', JSON.stringify(set)); localStorage.setItem('pr-modes', JSON.stringify(modesOut())); localStorage.setItem('pr-modes-t', String(mt ? x.modes.t : Math.max(x.modes.t, Date.now())));
@@ -4414,6 +4497,70 @@ async function cloudChoose() {
   };
   refresh();
 }
+/* secret fields drawn as dots but not of type password, so no browser password manager treats the page as a login */
+const secretField = i => { i.type = 'text'; i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('autocapitalize', 'off'); i.setAttribute('data-lpignore', 'true'); i.setAttribute('data-1p-ignore', ''); i.style.webkitTextSecurity = 'disc'; i.style.textSecurity = 'disc'; return i; };
+/* every earlier copy of the index keeps the modes (and, from v1.75, whole settings) as they were then: list them and put one back */
+async function cloudRecover() {
+  if (!cloudOn() || cloudRecover.on) return; cloudRecover.on = true;
+  document.getElementById('cloudDlg')?.remove();      // out of the way: the progress shows at the bottom
+  const seen = new Map(), dev = devPart(set), shas = [];
+  try {
+    toast('Finding earlier copies…', 600000);
+    for (let page = 1; page <= 10; page++) { const cs = await cgh(`/commits?path=i.bin&per_page=100&page=${page}`); shas.push(...cs.map(c => c.sha)); if (cs.length < 100) break; }
+    let done = 0;
+    const one = async sha => {
+      let x; try { x = JSON.parse(new TextDecoder().decode(await dec(await cget2('i.bin', sha)))); } catch { return; } finally { done++; toast(`Looking through earlier copies… ${done} of ${shas.length}`, 600000); }
+      const add = (presets, cur, t) => { if (!Array.isArray(presets) || !presets.length) return; const key = JSON.stringify(presets.map(p => [p.id, p.name, stripDev(p.s)]));
+        const o = seen.get(key); if (!o || t > o.t) seen.set(key, { presets, cur, t }); };
+      if (x.settings?.s?.presets) add(x.settings.s.presets, x.settings.s.cur, x.settings.t || 0);
+      if (x.modes?.list) add(x.modes.list.map(p => ({ ...p, s: withDev(p.s, dev) })), null, x.modes.t || 0);
+    };
+    for (let k = 0; k < shas.length; k += 8) await Promise.all(shas.slice(k, k + 8).map(one));      // eight at a time
+  } catch (e) { cloudRecover.on = false; return toast("Couldn't look: " + e.message, 8000); }
+  cloudRecover.on = false;
+  if (!seen.size) return toast(`Looked through ${shas.length} earlier copies; none had modes in them.`, 8000);
+  toast(`Found ${seen.size} different set${seen.size === 1 ? '' : 's'} of modes in ${shas.length} copies.`, 4000);
+  const list = [...seen.values()].sort((a, b) => b.t - a.t);
+  const v = await sheet('Put back the modes from…', list.map((c, i) => ({ v: i, icon: '↺', label: (c.t > 1e12 ? new Date(c.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Earliest') + ` — ${c.presets.length} modes`, sub: c.presets.map(p => p.name).join(', ') })));
+  if (v == null) return; const c = list[v];
+  try { const n = importBundle({ app: 'paragraph-reader', presets: c.presets.map(p => ({ focus: 0, ...p })), cur: c.cur }); localStorage.setItem('pr-modes-t', String(Date.now())); saveSet(); cloudPush(true); toast(`Put back ${n} modes. (What you had just now can be put back from Display → Across devices.)`, 8000); }
+  catch (e) { toast("Couldn't put them back: " + e.message, 8000); }
+  if (R) { applySettings(); paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); }
+}
+const cget2 = async (p, ref) => cgh('/contents/' + p + '?ref=' + encodeURIComponent(ref), {}, true);
+/* the phone's sizes used here (in the phone-sized frame, or for phone-width columns) */
+const phoneDims = p => p?.land || (p?.port ? [p.port[1], p.port[0]] : null);
+function matchApply() {
+  if (window.AndroidApp || !MATCH.mode || MATCH.mode === 'off') return;
+  if (!FRAMED && !(MATCH.mode === 'cols' && set.dark && set.drPlace === 'columns')) return;
+  const d = MATCH.modes?.[set.cur] || MATCH.live; if (!d) return;
+  for (const [k, v] of Object.entries(d)) set[k] = DEVICE_SUB[k] ? { ...(set[k] || {}), ...v } : v;
+  if (!FRAMED) {      // phone-width columns, as many as fit across this screen
+    const pn = Math.max(1, Math.min(6, +d.colN || 4)), side = +d.colSide >= 0 ? +d.colSide : 24, gap = +d.colGap >= 0 ? +d.colGap : 22;
+    const colW = (MATCH.w - 2 * side - (pn - 1) * gap) / pn;
+    set.colN = Math.max(1, Math.min(16, Math.floor((innerWidth - 2 * side + gap) / (colW + gap))));
+  }
+}
+function matchSwitch() {      // Phone columns: Columns placement is laid out here, any other in the phone-sized frame
+  if (window.AndroidApp || MATCH.mode !== 'cols') return;
+  const isCols = set.dark && set.drPlace === 'columns';
+  if (FRAMED ? isCols : !isCols) { saveSet(); window.top.location.reload(); }
+}
+async function matchSet(v) {
+  let prof = null, dev = '';
+  if (v !== 'off') {
+    const x = CLOUD.idx || (cloudOn() ? await cloudFetchIdx().catch(() => null) : null), me = deviceName();
+    for (const [n, p] of Object.entries(x?.devices || {})) if (n !== me && phoneDims(p) && (!prof || (p.t || 0) > (prof.t || 0))) { prof = p; dev = n; }
+    if (!prof) return toast('Open the app on your phone once, with the library online connected, so this computer learns its screen.', 7000);
+  }
+  initPresets();
+  const was = MATCH.mode && MATCH.mode !== 'off';
+  if (!was && v !== 'off') try { localStorage.setItem('pr-match-own', JSON.stringify({ live: devPart(set), modes: Object.fromEntries(set.presets.map(p => [p.id, devPart(p.s)])) })); } catch {}
+  if (was && v === 'off') try { const own = JSON.parse(localStorage.getItem('pr-match-own') || 'null'); if (own) { for (const p of set.presets) if (own.modes[p.id]) p.s = withDev(p.s, own.modes[p.id]); Object.assign(set, withDev({}, own.live)); } } catch {}
+  const [w, h] = prof ? phoneDims(prof) : [0, 0];
+  try { localStorage.setItem('pr-match', JSON.stringify(v === 'off' ? { mode: 'off' } : { mode: v, dev, w, h, live: prof.live, modes: prof.modes })); } catch {}
+  saveSet(); window.top.location.reload();
+}
 function cloudRe() { if (document.getElementById('cloudDlg')) showCloudDlg(); else if (!$('#panel').hidden) renderWords(); }
 function showCloudDlg() {
   let bg = document.getElementById('cloudDlg');
@@ -4427,7 +4574,7 @@ function renderCloud(u, dlg = false) {
   u.card(() => {
     if (!cloudOn()) {
       u.note('Keep your books, your place in each, your notes and your stars in a private repository on your GitHub account, encrypted here with a passphrase before they leave this device, and pick up on another device where you left off. On GitHub: make a new private repository (say my-books); then Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate, Repository access: Only select repositories → that one, Permissions → Contents: Read and write. Use the same repository, token and passphrase on each device. If you forget the passphrase, what is online cannot be opened.');
-      const f = (lab, type, ph, v = '') => { const r = u.E('div', 'urow stack'), i = u.E('input'); i.type = type; i.placeholder = ph; i.value = v; i.autocomplete = type === 'password' ? 'new-password' : 'off'; i.name = 'pr-' + lab.toLowerCase().replace(/\W+/g, '-'); i.setAttribute('data-lpignore', 'true'); i.setAttribute('data-form-type', 'other'); i.setAttribute('aria-label', lab); r.append(u.E('span', 'ul', lab), i); u.add(r); return i; };
+      const f = (lab, type, ph, v = '') => { const r = u.E('div', 'urow stack'), i = u.E('input'); i.type = type; if (type === 'password') secretField(i); i.placeholder = ph; i.value = v; if (type !== 'password') i.autocomplete = 'off'; i.name = 'pr-' + lab.toLowerCase().replace(/\W+/g, '-'); i.setAttribute('data-lpignore', 'true'); i.setAttribute('data-form-type', 'other'); i.setAttribute('aria-label', lab); r.append(u.E('span', 'ul', lab), i); u.add(r); return i; };
       const rp = f('Repository', 'text', 'your-name/my-books', c.repo || ''), tk = f('Token', 'password', 'github_pat_…'), p1 = f('Passphrase', 'password', 'at least 8 characters'), p2 = f('Passphrase again (first device only)', 'password', '');
       const go = u.btn('btn', 'Connect');
       go.onclick = async () => { if (!rp.value.trim() || !tk.value.trim() || !p1.value) return; go.disabled = true; CLOUD.msg = 'Connecting…'; cloudStatus();
@@ -4438,7 +4585,7 @@ function renderCloud(u, dlg = false) {
     } else {
       u.note(`Connected to ${c.repo}. ` + (CLOUD.idx ? `${Object.keys(CLOUD.idx.books).length} books online, ${fmtSize(Object.values(CLOUD.idx.books).reduce((a, b) => a + (b.size || 0), 0))}.` : ''));
       if (CLOUD.bad) {      // a token that stopped working: replace it here, no need to disconnect
-        const r = u.E('div', 'urow stack'), i = u.E('input'); i.type = 'password'; i.placeholder = 'github_pat_…'; i.autocomplete = 'off'; i.setAttribute('aria-label', 'New token'); r.append(u.E('span', 'ul', 'New token'), i); u.add(r);
+        const r = u.E('div', 'urow stack'), i = u.E('input'); secretField(i); i.placeholder = 'github_pat_…'; i.setAttribute('aria-label', 'New token'); r.append(u.E('span', 'ul', 'New token'), i); u.add(r);
         const ok = u.btn('btn', 'Use this token'); ok.onclick = async () => { if (!i.value.trim()) return; saveCloudCfg({ ...cloudCfg(), token: i.value.trim() }); CLOUD.msg = 'Checking…'; cloudStatus();
           try { await cgh(''); CLOUD.msg = 'The new token works.'; await cloudPush(true); await cloudPull(); cloudUploadBooks(); } catch (e) { CLOUD.msg = e.message; } cloudRe(); };
         row(ok);
@@ -4448,6 +4595,7 @@ function renderCloud(u, dlg = false) {
       const up = u.btn('btn', 'Choose what’s online…'), sy = u.btn('btn ghost', 'Sync now');
       up.onclick = cloudChoose; sy.onclick = async () => { CLOUD.msg = 'Syncing…'; cloudStatus(); await cloudPush(true); await cloudPull(); if (CLOUD.msg === 'Syncing…') CLOUD.msg = 'Up to date.'; cloudRe(); };
       up.disabled = sy.disabled = CLOUD.busy; row(up, sy);
+      const rv = u.btn('ureset', 'Recover modes from an earlier copy…'); rv.style.margin = '6px auto'; rv.onclick = cloudRecover; u.add(rv);
       const off = u.btn('ureset', 'Disconnect this device'); off.style.margin = '6px auto';
       off.onclick = async () => { saveCloudCfg({ repo: c.repo }); CLOUD.key = null; CLOUD.idx = null; await DB.del('state', 'pr-cloud-key').catch(() => {}); cloudRe(); }; u.add(off);
     }
@@ -4465,7 +4613,7 @@ function renderSync(u) {
   u.card(() => {
     if (!cfg.token) {
       u.note('Keep your saved sets in a private file on your own GitHub account, and fetch them on your other device. On GitHub: Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token, and tick only “gist”. Paste the token here on each device.');
-      const r = u.E('div', 'urow stack'), inp = u.E('input'), go = u.btn('btn', 'Connect'); inp.type = 'password'; inp.placeholder = 'ghp_…'; inp.autocomplete = 'new-password'; inp.name = 'pr-gist-token'; inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('aria-label', 'GitHub token'); inp.id = 'syncToken';
+      const r = u.E('div', 'urow stack'), inp = u.E('input'), go = u.btn('btn', 'Connect'); secretField(inp); inp.placeholder = 'ghp_…'; inp.name = 'pr-gist-token'; inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('aria-label', 'GitHub token'); inp.id = 'syncToken';
       go.onclick = async () => { const t = inp.value.trim(); if (!t) return; saveSyncCfg({ ...syncCfg(), token: t, gist: null, device: deviceName() }); await syncRun('check'); if (/token/.test(SYNC.msg)) { const c = syncCfg(); delete c.token; saveSyncCfg(c); renderWords(); } };
       r.append(u.E('span', 'ul', 'GitHub token'), inp, go); u.add(r);
     } else {
@@ -4669,6 +4817,15 @@ function renderFrame() {
       v => { o.obj[o.key] = v; FBC = null; if (o.css) applySettings(); if (o.deco) decoCss(); saveSet(); liveRedraw(); },
       v => { after && after(v); changed(o.key); }); lim(o.id); };
   const O = Object.fromEntries(FRAME_OPTS().map(o => [o.id, o]));
+  if (!window.AndroidApp) {
+    u.label('On this computer');
+    u.card(() => {
+      const m = MATCH.mode || 'off';
+      u.seg('Match my phone', [['off', 'Off'], ['scale', 'Bigger'], ['frame', 'Phone column'], ['cols', 'Phone columns']], m, v => { if (v !== m) matchSet(v); },
+        { off: 'This computer keeps its own sizes.', scale: 'The phone\'s screen, scaled up to fill this one: the same words on each screen, the same line breaks, only bigger.', frame: 'The phone\'s screen at its own size in the middle, dark around it: lines, breaks and pages exactly as on the phone.', cols: 'In the Columns placement: columns the width of the phone\'s, as many as fit across. In every other placement: the phone\'s screen in the middle, as Phone column.' });
+      if (m !== 'off' && MATCH.dev) u.note(`Following ${MATCH.dev}: ${MATCH.w} × ${MATCH.h}. Your phone's sizes are used for each mode; this computer's own come back when you choose Off.`);
+    });
+  }
   u.label('Page');
   u.card(() => {
     if (flow || pageM) num(O.drN);
@@ -4691,6 +4848,7 @@ function renderFrame() {
   u.card(() => {
     u.setSeg('Font', 'font', [['literata', 'Literata'], ['georgia', 'Georgia'], ['sans', 'Sans']]);
     num(O.fs); num(O.lh); if (O.measure) num(O.measure); num(O.gap, () => decorate());
+    if ((set.presets || []).length > 1) { const all = u.btn('btn ghost', 'Use these sizes in every mode'); all.onclick = sizesEverywhere; const r = u.E('div', 'urow usync'); r.append(all); u.add(r); }
   });
   u.note('Each note is worked out with every other setting left as it is. The text around the lit sentence is never squeezed below 6 px.');
   if (pageM) { const c = $('#zcard'); if (c && !c.hidden) placeDark(); paintPageFrame(); return; }
@@ -4794,6 +4952,7 @@ function liveRedraw() {
   if (R && flowMode()) LIVE.t = setTimeout(go, 220); else LIVE.f = requestAnimationFrame(go);
 }
 function changed(key) {
+  if (key === 'drPlace' || key === 'dark') setTimeout(matchSwitch, 0);
   FBC = null; saveSet(); applySettings(); if (tab === 'words') renderWords(); else if (tab === 'frame') renderFrame(); else if (tab === 'light') renderLight(); else renderSettings(); syncVolKeys(); if (key === 'pace' || key === 'all') decoCss();
   if (!R) return;
   if (['pace', 'gs', 'lit', 'all'].includes(key)) {
@@ -4952,6 +5111,7 @@ decoCss();
 const LAUNCH = (() => { try { return window.AndroidApp?.launchBook?.() || new URLSearchParams(location.search).get('book') || ''; } catch { return ''; } })();
 if (LAUNCH) { $('#library').hidden = true; document.body.classList.add('bookwin'); }
 try { const q = document.getElementById('libQ'); q.value = ''; addEventListener('pageshow', () => { if (q.value && !q.matches(':focus')) { q.value = ''; } }); } catch {}      // no left-over or browser-filled search
+try { matchApply(); applySettings(); } catch {}
 const LAST = !LAUNCH && !window.AndroidApp ? (() => { try { return localStorage.getItem('pr-last') || ''; } catch { return ''; } })() : '';
 const LIB_READY = (LAUNCH || LAST) ? openBook(LAUNCH || LAST).then(() => { if (!R) return showLibrary(); }, () => showLibrary()) : showLibrary();
 </script>
