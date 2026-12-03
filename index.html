@@ -587,6 +587,9 @@ const QS = new URLSearchParams(location.search), FRAMED = QS.get('framed') || ''
    columns side by side (each column a phone-sized window, the ones after the first continuing the text), the rest one
    phone-sized window */
 const matchLayout = st => !MATCH.mode || MATCH.mode === 'off' ? '' : MATCH.mode !== 'cols' ? 'single' : st.dark && st.drPlace === 'columns' ? 'page' : st.dark && (st.drPlace === 'scroll' || st.drPlace === 'skein') ? 'multi' : 'single';
+if (FRAMED) {      // inside a phone-sized window: no scroll bars (the phone shows none either)
+  const st = document.createElement('style'); st.textContent = 'html,body,*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}'; document.head.append(st);
+}
 if (FOLLOW) {      // a following column: shows, never saves
   Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {};
   for (const m of ['put', 'add', 'delete', 'clear']) IDBObjectStore.prototype[m] = function () { return this.count(); };
@@ -596,7 +599,7 @@ if (FOLLOW) {      // a following column: shows, never saves
     const n = want === 'multi' ? Math.max(1, Math.min(6, +MATCH.n || 3)) : 1, G = 14;
     document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;border:0;transform-origin:0 0;background:#000}iframe.f{pointer-events:none}</style></head><body></body>';
     const fr = [];
-    for (let k = 0; k < n; k++) { const f = document.createElement('iframe'), u = new URL(location.href); u.searchParams.set('framed', want); if (k) { u.searchParams.set('follow', k); f.className = 'f'; f.tabIndex = -1; } f.src = u.toString(); document.body.append(f); fr.push(f); }
+    for (let k = 0; k < n; k++) { const f = document.createElement('iframe'), u = new URL(location.href); u.searchParams.set('framed', want); if (k) { u.searchParams.set('follow', k); f.className = 'f'; f.tabIndex = -1; } f.setAttribute('scrolling', 'no'); f.src = u.toString(); document.body.append(f); fr.push(f); }
     const fit = () => {
       const W = innerWidth, H = innerHeight;
       if (n === 1) { const k = MATCH.mode === 'scale' ? Math.min(W / MATCH.w, H / MATCH.h) : Math.min(1, W / MATCH.w, H / MATCH.h), f = fr[0];
@@ -3803,7 +3806,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.88';
+const APP_VERSION = '1.89';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
