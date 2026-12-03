@@ -1010,7 +1010,14 @@ const syncVolKeys = () => { try { window.AndroidApp?.setVolumeKeys?.(!!R && !!se
    in it; switching levels switches the whole set. */
 const snapSet = () => { const { levels, level, presets, cur, ...rest } = set; return JSON.parse(JSON.stringify(rest)); };
 const curPreset = () => (set.presets || []).find(p => p.id === set.cur);
-const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { const j = JSON.stringify(set), was = localStorage.getItem('pr-settings'); localStorage.setItem('pr-settings', j); if (was && was !== j && performance.now() > 5000) { localStorage.setItem('pr-set-t', String(Date.now())); window.cloudSoon?.(); } /* (not the tidying-up done while starting) */ } catch {} };
+/* Modes (the saved presets) travel between devices; each device keeps its own sizes and layout (DEVICE_KEYS), in its
+   copy of every mode and in what it shows now. */
+const DEVICE_KEYS = ['fs', 'lh', 'measure', 'psp', 'pgap2', 'footfs', 'full', 'theme', 'font', 'drN', 'drCols', 'zoom', 'colN', 'colSide', 'colTop', 'colBot', 'colGap', 'drSpreadW', 'volkeys', 'keepon'], DEVICE_SUB = { sent: ['trace', 'gap'] };
+const devPart = s => { const o = {}; s = s || {}; for (const k of DEVICE_KEYS) if (k in s) o[k] = s[k]; for (const [g, ks] of Object.entries(DEVICE_SUB)) if (s[g]) for (const k of ks) if (k in s[g]) (o[g] ||= {})[k] = s[g][k]; return o; };
+const stripDev = s => { const c = JSON.parse(JSON.stringify(s || {})); for (const k of DEVICE_KEYS) delete c[k]; for (const [g, ks] of Object.entries(DEVICE_SUB)) if (c[g]) for (const k of ks) delete c[g][k]; return c; };
+const withDev = (s, d) => { const c = JSON.parse(JSON.stringify(s || {})); for (const [k, v] of Object.entries(d || {})) c[k] = DEVICE_SUB[k] ? { ...(c[k] || {}), ...v } : v; return c; };
+const modesOut = () => (set.presets || []).map(p => ({ ...p, s: stripDev(p.s) }));
+const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { localStorage.setItem('pr-settings', JSON.stringify(set)); const mj = JSON.stringify(modesOut()), mw = localStorage.getItem('pr-modes'); localStorage.setItem('pr-modes', mj); if (mw && mw !== mj && performance.now() > 5000) { localStorage.setItem('pr-modes-t', String(Date.now())); window.cloudSoon?.(); } } catch {} };
 const FONTS = { literata: '"Literata", Georgia, serif', georgia: 'Georgia, "Times New Roman", serif', sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 const hoverMode = () => set.input === 'hover' || (set.input === 'auto' && matchMedia('(hover: hover) and (pointer: fine)').matches);
 /* sentences only: the sentence is the only highlight; no paragraph card, number line or paragraph fading */
@@ -2644,7 +2651,11 @@ function libToolsSync() {
 $$('#libView button').forEach(b => b.onclick = () => { LIBV.view = b.dataset.v; saveLibV(); libToolsSync(); });
 $$('#libFilter button').forEach(b => b.onclick = () => { LIBV.filter = b.dataset.v; saveLibV(); showLibrary(); });
 $('#libSort').onchange = e => { LIBV.sort = e.target.value; saveLibV(); showLibrary(); };
-{ let t = 0; $('#libQ').oninput = () => { clearTimeout(t); t = setTimeout(showLibrary, 150); }; }
+{ let t = 0; const q = $('#libQ');
+  /* Browsers fill saved logins into the text box before a password field; read-only until touched, so this search box is
+     never filled by them, and typing here never pulls a reader out of an open book */
+  q.readOnly = true; q.addEventListener('focus', () => { q.readOnly = false; }); q.addEventListener('pointerdown', () => { q.readOnly = false; }); q.addEventListener('blur', () => { q.readOnly = true; });
+  q.oninput = () => { clearTimeout(t); t = setTimeout(() => { if (!R && !$('#library').hidden) showLibrary(); }, 150); }; }
 function recentCard(b, s) {
   const card = document.createElement('div'); card.className = 'rbook'; card.tabIndex = 0; card.setAttribute('role', 'button');
   const cov = document.createElement('div'); cov.className = 'cover';
@@ -3750,7 +3761,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.75';
+const APP_VERSION = '1.77';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4189,7 +4200,7 @@ async function cloudLocal(x) {
     const n = x.notes[m.id]; if (st.noteAt && (!n || st.noteAt > n.at)) { x.notes[m.id] = { html: st.noteHtml || '', text: st.notes || '', at: st.noteAt }; changed = true; }
     const s = x.stars[m.id]; if (st.starsT && (!s || st.starsT > s.t)) { x.stars[m.id] = { s: st.stars || [], t: st.starsT }; changed = true; }
   }
-  { const t = +localStorage.getItem('pr-set-t') || 0; if (t > (x.settings?.t || 0)) { x.settings = { t, s: JSON.parse(localStorage.getItem('pr-settings') || '{}') }; changed = true; } }      // settings travel too
+  { const t = +localStorage.getItem('pr-modes-t') || 0; if (t > (x.modes?.t || 0) || !x.modes && set.presets?.length) { x.modes = { t: t || 1, list: modesOut() }; changed = true; } }      // the modes travel; sizes stay
   const op = OPENED.get(); for (const [id, t] of Object.entries(op)) if (t > (x.opened[id] || 0)) { x.opened[id] = t; changed = true; }      // "latest read" travels too
   const g = await DB.get('state', 'general-notes').catch(() => null), gn = x.notes['general-notes'];
   if (g?.at && (!gn || g.at > gn.at)) { x.notes['general-notes'] = { html: g.html || '', text: g.text || '', at: g.at }; changed = true; }
@@ -4197,9 +4208,14 @@ async function cloudLocal(x) {
 }
 /* what the index has that is newer than this device: notes and stars come straight in; places are offered, not forced */
 async function cloudApply(x) {
-  if (x.settings?.t > (+localStorage.getItem('pr-set-t') || 0) && x.settings.s) try {      // newer settings from another device
-    for (const k of Object.keys(set)) if (!(k in x.settings.s)) delete set[k];
-    Object.assign(set, x.settings.s); localStorage.setItem('pr-settings', JSON.stringify(set)); localStorage.setItem('pr-set-t', String(x.settings.t));
+  const mt = +localStorage.getItem('pr-modes-t') || 0;
+  if (x.modes?.t > mt && Array.isArray(x.modes.list)) try {      // newer modes from another device: this device's sizes kept in each
+    const loc = new Map((set.presets || []).map(p => [p.id, p])), dev = devPart(set);
+    const list = x.modes.list.map(r => ({ ...r, s: withDev(r.s, devPart(loc.get(r.id)?.s || dev)) }));
+    if (!mt) for (const p of set.presets || []) if (!list.some(r => r.id === p.id)) list.push(p);      // the first time: none of this device's own modes lost
+    set.presets = list; const cp = curPreset();
+    if (cp) { const keep = { levels: set.levels, level: set.level, presets: set.presets, cur: set.cur }, live = withDev(stripDev(cp.s), dev); for (const k of Object.keys(set)) delete set[k]; Object.assign(set, live, keep); }
+    localStorage.setItem('pr-settings', JSON.stringify(set)); localStorage.setItem('pr-modes', JSON.stringify(modesOut())); localStorage.setItem('pr-modes-t', String(mt ? x.modes.t : Math.max(x.modes.t, Date.now())));
     applySettings(); if (R) { paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); } if (!$('#panel').hidden) try { changed('all'); } catch {}
   } catch (e) { console.warn(e); }
   { const op = OPENED.get(); let ch = false; for (const [id, t] of Object.entries(x.opened || {})) if (t > (op[id] || 0)) { op[id] = t; ch = true; } if (ch) try { localStorage['pr-opened'] = JSON.stringify(op); } catch {} }
@@ -4449,7 +4465,7 @@ function renderSync(u) {
   u.card(() => {
     if (!cfg.token) {
       u.note('Keep your saved sets in a private file on your own GitHub account, and fetch them on your other device. On GitHub: Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token, and tick only “gist”. Paste the token here on each device.');
-      const r = u.E('div', 'urow stack'), inp = u.E('input'), go = u.btn('btn', 'Connect'); inp.type = 'password'; inp.placeholder = 'ghp_…'; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'GitHub token'); inp.id = 'syncToken';
+      const r = u.E('div', 'urow stack'), inp = u.E('input'), go = u.btn('btn', 'Connect'); inp.type = 'password'; inp.placeholder = 'ghp_…'; inp.autocomplete = 'new-password'; inp.name = 'pr-gist-token'; inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('aria-label', 'GitHub token'); inp.id = 'syncToken';
       go.onclick = async () => { const t = inp.value.trim(); if (!t) return; saveSyncCfg({ ...syncCfg(), token: t, gist: null, device: deviceName() }); await syncRun('check'); if (/token/.test(SYNC.msg)) { const c = syncCfg(); delete c.token; saveSyncCfg(c); renderWords(); } };
       r.append(u.E('span', 'ul', 'GitHub token'), inp, go); u.add(r);
     } else {
