@@ -88,9 +88,10 @@ h1 { font-size: 1.5rem; margin: 0; letter-spacing: -.01em; }
 #books.v-list .cover.stack .sc { inset: 6px 6px 0 0; padding: 0; } .book .cover.stack { box-shadow: none; }
 @media (max-width: 600px) { #libTools { flex-wrap: wrap; } .lsearch { flex: 1 1 100%; max-width: none; } #libSort { flex: 1; } }
 .sheetbg { position: fixed; inset: 0; z-index: 90; background: #0007; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--bg); color: var(--fg); width: min(34rem, 100%); max-height: 86vh; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; padding: 14px max(14px, var(--sar)) calc(12px + var(--sab)) max(14px, var(--sal)); box-shadow: 0 -8px 30px #0005; }
+.sheet { overflow: hidden; background: var(--bg); color: var(--fg); width: min(34rem, 100%); max-height: 86vh; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; padding: 14px max(14px, var(--sar)) calc(12px + var(--sab)) max(14px, var(--sal)); box-shadow: 0 -8px 30px #0005; }
 .sheeth { font-weight: 600; padding: 2px 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheetl { overflow-y: auto; flex: 1 1 auto; }
+.sheetl { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+#cloudDlg .sheet { max-height: calc(100vh - 16px); } #cloudDlg .pane { padding: 0 2px; }
 .sheeti { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; padding: 10px 4px; cursor: pointer; }
 .sheeti img { width: 30px; height: 45px; object-fit: cover; border-radius: 3px; flex: none; }
 .sheeti .si { width: 30px; text-align: center; font-size: 1.2rem; color: var(--accent); flex: none; }
@@ -102,9 +103,17 @@ h1 { font-size: 1.5rem; margin: 0; letter-spacing: -.01em; }
 #cloudBar { position: fixed; z-index: 80; left: 50%; transform: translateX(-50%); top: max(10px, var(--sat)); display: flex; align-items: center; gap: 10px; max-width: min(40rem, 94vw); padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--fg); color: var(--bg); box-shadow: 0 6px 24px #0005; font-size: .9rem; }
 #cloudBar[hidden] { display: none; } #cloudBar .ct { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cloudBar .btn { padding: 6px 14px; } #cloudBar .cno { color: var(--bg); background: none; border-color: transparent; }
-.book.cloud { opacity: .55; } .book.cloud .cover { display: flex; flex-direction: column; justify-content: space-between; background: var(--well); border: 1px dashed var(--line); padding: 10px; font-size: .8rem; text-align: left; }
+.book.cloud, .rbook.cloud { opacity: .55; } .rbook.cloud .cover b { align-self: flex-end; font-size: 1.3rem; opacity: .7; }
+.rbook.cloud .cover, .book.cloud .cover { display: flex; flex-direction: column; justify-content: space-between; background: var(--well); border: 1px dashed var(--line); padding: 10px; font-size: .8rem; text-align: left; }
 .book.cloud .cover b { align-self: flex-end; font-size: 1.3rem; opacity: .7; }
 #cloudBtn { margin-left: auto; margin-right: 10px; }
+.sheet.wide { width: min(46rem, 100%); }
+.chtools { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 2px 8px; } .chtools .btn { padding: 5px 12px; font-size: .85rem; }
+.chh { font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 14px 4px 4px; }
+.chr { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+.chr input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; } .chr .cht { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chr small { color: var(--muted); white-space: nowrap; font-size: .78rem; } .chr.chg .cht { font-weight: 600; } .chr.in { padding-left: 34px; border-top-style: dashed; }
+.chsum { font-size: .82rem; color: var(--muted); padding: 8px 4px 0; } .chsum.over { color: #c0533b; }
 .libEmpty { color: var(--muted); padding: 30px 0; text-align: center; grid-column: 1 / -1; }
 .book { position: relative; display: grid; gap: 6px; cursor: pointer; text-align: left; background: none; border: 0; padding: 0; }
 .cover { aspect-ratio: 2/3; border-radius: 6px; background: var(--well); border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center; padding: 10px; text-align: center; font-weight: 600; color: var(--muted); }
@@ -932,7 +941,7 @@ function mendParas(root) {
 }
 
 /* ================= Storage ================= */
-const metaOf = b => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, added: b.added, opened: b.opened, spineLen: b.spineLen, group: b.group, sv: b.sv, ex: b.ex });
+const metaOf = b => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, added: b.added, opened: b.opened, spineLen: b.spineLen, group: b.group, sv: b.sv, ex: b.ex, size: b.size });
 /* when each book was last opened: kept apart from the book, so opening one doesn't write its whole file back */
 const OPENED = { get: () => { try { return JSON.parse(localStorage['pr-opened'] || '{}'); } catch { return {}; } },
   mark(id) { const o = this.get(); o[id] = Date.now(); try { localStorage['pr-opened'] = JSON.stringify(o); } catch {} } };
@@ -2472,13 +2481,13 @@ async function addFiles(files, opts = {}) {
       let cover = null;
       if (book.cover) { const b = await book.zip.bytes(book.cover); if (b) cover = new Blob([b], { type: book.coverType }); }
       const old = await DB.get('books', id).catch(() => null);
-      const oldMeta = await DB.get('meta', id).catch(() => null), rec = { ...(old || {}), id, title: book.title, author: book.author, data: buf, cover, added: old?.added || Date.now(), ...(opts.ex ? { ex: opts.ex } : {}), spineLen: book.spine.length, sv: 3, group: oldMeta?.group ?? old?.group };
+      const oldMeta = await DB.get('meta', id).catch(() => null), rec = { ...(old || {}), id, title: book.title, author: book.author, data: buf, cover, added: old?.added || Date.now(), ...(opts.ex ? { ex: opts.ex } : {}), spineLen: book.spine.length, sv: 3, size: buf.byteLength, group: oldMeta?.group ?? old?.group };
       await DB.put('books', rec); await DB.put('meta', metaOf(rec));
       memBooks.set(id, buf); added.push({ id, title: book.title });
       if (files.length > 1) toast(`Added ${added.length} of ${files.length}: “${book.title}”`);
     } catch (e) { console.error(e); toast(`Couldn't open ${f.name}: ${e.message}`); }
   }
-  if (added.length) setTimeout(() => cloudUploadBooks(), 2500);      // online too, if the library is kept online
+  if (added.length && cloudOn() && cloudCfg().auto && !opts.fromCloud) { const w = WANT.get(); added.forEach(a => w.add(a.id)); WANT.put(w); setTimeout(() => cloudUploadBooks(), 2500); }      // online too, if the library is kept online
   if (opts.ex && added.length) {     // chapters made into books: their own shelf, in the group of the book they came from
     const groups = await getGroups(); let gid = Object.keys(groups).find(k => groups[k].src === opts.ex);
     if (!gid) { gid = 'g' + Date.now().toString(36); groups[gid] = { name: opts.exTitle || 'Chapters', created: Date.now(), src: opts.ex }; await putGroups(groups); }
@@ -2704,7 +2713,17 @@ async function showLibrary() {
   // latest read: books actually opened, newest first, grouped ones too (not while searching or filtering)
   const recent = q || LIBV.filter !== 'all' ? [] : all.filter(b => b.opened).slice(0, 12), row = $('#recentRow'); row.textContent = '';
   $('#recent').hidden = !recent.length; $('#shelfHead').hidden = true;
-  recent.forEach(b => row.append(recentCard(b, st.get(b.id))));
+  let rl = recent.map(b => ({ b, t: b.opened || 0 }));
+  if (recent.length || !q && LIBV.filter === 'all') if (CLOUD.idx && !q && LIBV.filter === 'all') {      // read on another device, not downloaded here: in the row too, faded
+    const here = new Set(all.map(b => b.id));
+    for (const [id, t] of Object.entries(CLOUD.idx.opened || {})) { const cb = CLOUD.idx.books[id]; if (cb && !here.has(id) && !!cb.ex === exV) rl.push({ id, cb, t }); }
+    rl = rl.sort((a, b) => b.t - a.t).slice(0, 12); $('#recent').hidden = !rl.length;
+  }
+  rl.forEach(r => { if (r.b) return row.append(recentCard(r.b, st.get(r.b.id)));
+    const c = document.createElement('div'); c.className = 'rbook cloud'; c.tabIndex = 0;
+    c.innerHTML = '<div class="cover"><span></span><b>☁</b></div><div class="t"></div><div class="p">Online · tap to download</div>';
+    c.querySelector('.cover span').textContent = r.cb.title; c.querySelector('.t').textContent = r.cb.title;
+    c.onclick = () => cloudOpen(r.id, CLOUD.idx.read[r.id]); row.append(c); });
   // the shelf: a search or filter shows matching books on their own; otherwise groups stand in for their books, placed by their best member
   const shown = all.filter(keep).sort(cmp), seen = new Set();
   for (const b of shown) {
@@ -3730,7 +3749,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.68';
+const APP_VERSION = '1.74';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4130,7 +4149,14 @@ const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function cgh(path, opt = {}, raw = false) {
   const c = cloudCfg();
   const r = await fetch('https://api.github.com/repos/' + c.repo + path, { ...opt, cache: 'no-store', headers: { Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', Authorization: 'Bearer ' + c.token, 'X-GitHub-Api-Version': '2022-11-28', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
-  if (!r.ok) { const e = new Error(r.status === 401 ? 'GitHub did not accept the token.' : r.status === 403 ? 'The token may not write to that repository (it needs Contents: read and write), or GitHub is limiting requests.' : r.status === 404 ? 'GitHub found no repository by that name for this token.' : r.status === 409 ? 'The repository is empty.' : 'GitHub answered ' + r.status + '.'); e.status = r.status; throw e; }
+  if (r.status === 401) CLOUD.bad = true; else if (r.ok) CLOUD.bad = false;
+  if (!r.ok) {
+    let gm = ''; try { gm = (await r.clone().json()).message || ''; } catch {}
+    const ra = +r.headers.get('retry-after') || 0, rem = r.headers.get('x-ratelimit-remaining'), reset = +r.headers.get('x-ratelimit-reset') || 0;
+    const rate = (r.status === 403 || r.status === 429) && (ra || rem === '0' || /rate limit|abuse/i.test(gm));
+    const e = new Error(rate ? 'GitHub asks the app to slow down for a while.' : r.status === 401 ? `GitHub no longer accepts the token on this device (GitHub said: “${gm || 'Bad credentials'}”). It may have expired, or been regenerated or deleted on GitHub. Paste a new one below; your books online are untouched.` : r.status === 403 ? `The token may not write to that repository (it needs Contents: read and write). GitHub said: “${gm}”` : r.status === 404 ? 'GitHub found no repository by that name for this token.' : r.status === 409 ? 'The repository is empty.' : `GitHub answered ${r.status}${gm ? ': ' + gm : ''}.`);
+    e.status = r.status; if (rate) e.rate = Math.min(3600, Math.max(60, ra || (reset ? reset - Date.now() / 1000 + 5 : 60))); throw e;
+  }
   return raw ? new Uint8Array(await r.arrayBuffer()) : r.status === 204 ? null : r.json();
 }
 async function cloudDerive(pass, salt) {
@@ -4146,13 +4172,13 @@ async function cloudCommit(files, msg) {
   try { head = (await cgh('/git/ref/heads/' + br)).object.sha; } catch (e) { if (e.status !== 404 && e.status !== 409) throw e; }
   if (!head) { const f = files.shift(); await cgh('/contents/' + f.path, { method: 'PUT', body: JSON.stringify({ message: msg, content: b64(f.u8) }) }); if (!files.length) return; head = (await cgh('/git/ref/heads/' + br)).object.sha; }
   const base = (await cgh('/git/commits/' + head)).tree.sha, tree = [];
-  for (const f of files) tree.push({ path: f.path, mode: '100644', type: 'blob', sha: (await cgh('/git/blobs', { method: 'POST', body: JSON.stringify({ content: b64(f.u8), encoding: 'base64' }) })).sha });
+  for (const f of files) tree.push(f.del ? { path: f.path, mode: '100644', type: 'blob', sha: null } : { path: f.path, mode: '100644', type: 'blob', sha: (await cgh('/git/blobs', { method: 'POST', body: JSON.stringify({ content: b64(f.u8), encoding: 'base64' }) })).sha });
   const t = await cgh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: base, tree }) });
   const cm = await cgh('/git/commits', { method: 'POST', body: JSON.stringify({ message: msg, tree: t.sha, parents: [head] }) });
   await cgh('/git/refs/heads/' + br, { method: 'PATCH', body: JSON.stringify({ sha: cm.sha }) });
 }
-const emptyIdx = () => ({ v: 1, books: {}, read: {}, notes: {}, stars: {} });
-async function cloudFetchIdx() { const raw = await cget('i.bin'); const x = raw ? JSON.parse(new TextDecoder().decode(await dec(raw))) : emptyIdx(); for (const k of ['books', 'read', 'notes', 'stars']) x[k] ||= {}; CLOUD.idx = x; CLOUD.at = Date.now(); return x; }
+const emptyIdx = () => ({ v: 1, books: {}, read: {}, notes: {}, stars: {}, opened: {} });
+async function cloudFetchIdx() { const raw = await cget('i.bin'); const x = raw ? JSON.parse(new TextDecoder().decode(await dec(raw))) : emptyIdx(); for (const k of ['books', 'read', 'notes', 'stars', 'opened']) x[k] ||= {}; CLOUD.idx = x; CLOUD.at = Date.now(); return x; }
 /* what this device has that is newer than the index */
 async function cloudLocal(x) {
   let changed = false; const dev = deviceName();
@@ -4162,12 +4188,14 @@ async function cloudLocal(x) {
     const n = x.notes[m.id]; if (st.noteAt && (!n || st.noteAt > n.at)) { x.notes[m.id] = { html: st.noteHtml || '', text: st.notes || '', at: st.noteAt }; changed = true; }
     const s = x.stars[m.id]; if (st.starsT && (!s || st.starsT > s.t)) { x.stars[m.id] = { s: st.stars || [], t: st.starsT }; changed = true; }
   }
+  const op = OPENED.get(); for (const [id, t] of Object.entries(op)) if (t > (x.opened[id] || 0)) { x.opened[id] = t; changed = true; }      // "latest read" travels too
   const g = await DB.get('state', 'general-notes').catch(() => null), gn = x.notes['general-notes'];
   if (g?.at && (!gn || g.at > gn.at)) { x.notes['general-notes'] = { html: g.html || '', text: g.text || '', at: g.at }; changed = true; }
   return changed;
 }
 /* what the index has that is newer than this device: notes and stars come straight in; places are offered, not forced */
 async function cloudApply(x) {
+  { const op = OPENED.get(); let ch = false; for (const [id, t] of Object.entries(x.opened || {})) if (t > (op[id] || 0)) { op[id] = t; ch = true; } if (ch) try { localStorage['pr-opened'] = JSON.stringify(op); } catch {} }
   for (const [id, n] of Object.entries(x.notes)) {
     if (id === 'general-notes') { const g = await DB.get('state', id).catch(() => null); if (!g?.at || n.at > g.at) await DB.put('state', { text: n.text, html: n.html, at: n.at }, id); continue; }
     if (R?.id === id) { if (n.at > (R.st.noteAt || 0)) Object.assign(R.st, { noteHtml: n.html, notes: n.text, noteAt: n.at }); continue; }
@@ -4182,45 +4210,80 @@ async function cloudSave(x, files = [], msg = 'Update') { files.push({ path: 'i.
 /* send this device's places, notes and stars; on a clash (another device wrote meanwhile) read again and retry once */
 async function cloudPush(force = false) {
   if (!cloudOn() || CLOUD.busy || (!force && Date.now() - CLOUD.pushT < 15000)) return; CLOUD.pushT = Date.now();
-  for (let k = 0; k < 2; k++) try { const x = await cloudFetchIdx(); if (await cloudLocal(x)) await cloudSave(x, [], 'Places and notes from ' + deviceName()); return; } catch (e) { if (e.status !== 422 || k) { console.warn(e); return; } }
+  for (let k = 0; k < 2; k++) try { const x = await cloudFetchIdx(); if (await cloudLocal(x)) await cloudSave(x, [], 'Places and notes from ' + deviceName()); return; } catch (e) { if (e.status !== 422 || k) { console.warn(e); CLOUD.msg = e.message; return; } }
 }
 async function cloudPull() {
-  if (!cloudOn()) return; try { const x = await cloudFetchIdx(); await cloudApply(x); cloudBanner(); if (!R && !$('#library').hidden && showLibrary.v !== 'notes') showLibrary(); } catch (e) { console.warn(e); }
+  if (!cloudOn()) return; try { const x = await cloudFetchIdx(); await cloudApply(x); cloudBanner(); if (!R && !$('#library').hidden && showLibrary.v !== 'notes') showLibrary(); } catch (e) { console.warn(e); CLOUD.msg = e.message; }
 }
 const onWifi = () => { const t = navigator.connection?.type; return !t || t === 'wifi' || t === 'ethernet' || t === 'unknown' || t === 'none' && navigator.onLine; };
 /* books on this device that are not online yet go up one at a time (each with the index, so a stop half way loses nothing) */
-async function cloudUploadBooks(all = false) {
-  const c = cloudCfg(); if (!cloudOn() || CLOUD.busy || !(all || c.auto)) return;
-  if (c.wifi && !onWifi()) { CLOUD.msg = 'Waiting for Wi-Fi to upload books.'; return; }
-  CLOUD.busy = true; let n = 0;
-  try {
-    let x = await cloudFetchIdx(); const todo = ((await DB.all('meta')) || []).filter(m => !x.books[m.id]);
-    for (const m of todo) {
-      CLOUD.prog = `Uploading ${++n} of ${todo.length}: ${m.title}`; cloudStatus();
-      const rec = await DB.get('books', m.id).catch(() => null); if (!rec?.data) continue;
-      const f = [...crypto.getRandomValues(new Uint8Array(12))].map(v => v.toString(16).padStart(2, '0')).join('');
-      const body = await enc(new Uint8Array(rec.data));
-      const groups = m.ex ? await getGroups() : {}, gname = m.ex && m.group ? groups[m.group]?.name : '';
-      for (let k = 0; k < 2; k++) try {
-        if (k) x = await cloudFetchIdx();
-        x.books[m.id] = { f, title: m.title, author: m.author || '', size: rec.data.byteLength, added: m.added || Date.now(), ...(m.ex ? { ex: m.ex, exTitle: gname || '' } : {}) };
-        await cloudLocal(x); await cloudSave(x, [{ path: 'b/' + f + '.bin', u8: body }], 'Book'); break;
-      } catch (e) { if (e.status !== 422 || k) throw e; }
-    }
-    CLOUD.msg = n ? `Uploaded ${n} book${n === 1 ? '' : 's'}.` : 'Every book here is online.';
-  } catch (e) { CLOUD.msg = e.message || 'Upload stopped.'; }
-  CLOUD.busy = false; CLOUD.prog = ''; cloudStatus(); if (all) cloudRe();
+/* Big books go up in parts of 4 MB, each encrypted on its own and sent as its own small request (b/<f>.<k>.bin), so a
+   slow or dropped connection only costs the part in flight; parts already on GitHub are skipped on the next try. The
+   index learns of the book only when every part is there. A book that fails is tried again later, after the others. */
+const PART = 4 << 20;
+const PEND = { get: () => { try { return JSON.parse(localStorage.getItem('pr-cloud-pend') || '{}'); } catch { return {}; } }, put: o => { try { localStorage.setItem('pr-cloud-pend', JSON.stringify(o)); } catch {} } };
+/* which files the repository has: one listing of the whole tree (the contents API won't describe files over 1 MB) */
+let HAVE = null;
+const listRepo = async () => { try { const t = await cgh('/git/trees/' + encodeURIComponent(cloudCfg().branch || 'main') + '?recursive=1'); HAVE = new Set((t.tree || []).filter(e => e.type === 'blob').map(e => e.path)); } catch (e) { if (e.status === 404 || e.status === 409) HAVE = new Set(); else throw e; } return HAVE; };
+const cexists = async p => (HAVE || await listRepo()).has(p);
+async function cput(path, u8, msg) {
+  for (let k = 0; ; k++) try { return await cgh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message: msg, content: b64(u8), branch: cloudCfg().branch || 'main' }) }); }
+    catch (e) { if (e.rate || k >= 3 || e.status === 401 || e.status === 403 || e.status === 404) throw e; if (e.status === 422 && (await listRepo()).has(path)) return; await new Promise(r => setTimeout(r, 2000 * (k + 1))); }
 }
+async function cloudUploadBooks(all = false) {
+  const c = cloudCfg(); if (!cloudOn() || CLOUD.busy) return;      // (chosen books always carry on, at start-up too)
+  if (c.wifi && !onWifi()) { CLOUD.msg = 'Waiting for Wi-Fi to upload books.'; cloudStatus(); return; }
+  CLOUD.busy = true; let n = 0, ok = 0, bad = 0, lastErr = '';
+  try {
+    let x = await cloudFetchIdx(); await listRepo(); const want = WANT.get(), op = OPENED.get(), pend = PEND.get();
+    const todo = ((await DB.all('meta')) || []).filter(m => !x.books[m.id] && want.has(m.id))
+      .sort((a, b) => (pend[a.id]?.fail || 0) - (pend[b.id]?.fail || 0) || (op[b.id] || b.opened || 0) - (op[a.id] || a.opened || 0));
+    for (const m of todo) {
+      if (c.wifi && !onWifi()) { lastErr = 'Waiting for Wi-Fi.'; break; }
+      n++; const rec = await DB.get('books', m.id).catch(() => null); if (!rec?.data) continue;
+      const plain = new Uint8Array(rec.data), parts = Math.max(1, Math.ceil(plain.length / PART));
+      const p = PEND.get(); p[m.id] ||= { f: [...crypto.getRandomValues(new Uint8Array(12))].map(v => v.toString(16).padStart(2, '0')).join('') }; PEND.put(p); const f = p[m.id].f;
+      for (let waits = 0; ; waits++) try {
+        for (let k = 0; k < parts; k++) {
+          const label = `${n} of ${todo.length}: ${m.title}` + (parts > 1 ? ` (part ${k + 1} of ${parts})` : '');
+          CLOUD.prog = 'Uploading ' + label; cloudStatus(); bg('Uploading books', label, (n - 1) * parts + k, todo.length * parts);
+          const path = `b/${f}.${k}.bin`; if (await cexists(path)) continue;
+          await cput(path, await enc(plain.subarray(k * PART, (k + 1) * PART)), 'Book part'); HAVE?.add(path);
+        }
+        const groups = m.ex ? await getGroups() : {}, gname = m.ex && m.group ? groups[m.group]?.name : '';
+        for (let k = 0; k < 2; k++) try {
+          if (k) x = await cloudFetchIdx();
+          x.books[m.id] = { f, parts, title: m.title, author: m.author || '', size: plain.length, added: m.added || Date.now(), ...(m.ex ? { ex: m.ex, exTitle: gname || '' } : {}) };
+          await cloudLocal(x); await cloudSave(x, [], 'Book'); break;
+        } catch (e) { if (e.status !== 422 || k) throw e; }
+        const q = PEND.get(); delete q[m.id]; PEND.put(q); ok++; break;
+      } catch (e) {
+        if (e.rate && waits < 12) {      // GitHub's limit on how fast files may be added: wait it out, then carry on with this book
+          const until = Date.now() + e.rate * 1000; CLOUD.prog = `GitHub asked for a pause; carrying on at ${new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`; cloudStatus();
+          bg('Uploading books — pausing', CLOUD.prog, n - 1, todo.length); await new Promise(r => setTimeout(r, e.rate * 1000)); continue;
+        }
+        if (e.status === 401 || e.status === 403) throw e;      // the token: no use trying the rest
+        const q = PEND.get(); q[m.id] = { ...(q[m.id] || { f }), fail: (q[m.id]?.fail || 0) + 1 }; PEND.put(q); bad++; lastErr = e.message || 'network error'; console.warn(m.title, e); break;
+      }
+    }
+    CLOUD.msg = !todo.length ? 'Every chosen book is online.' : `Uploaded ${ok} book${ok === 1 ? '' : 's'}.` + (bad ? ` ${bad} didn't finish (${lastErr}); they will be tried again, after the others.` : lastErr ? ' ' + lastErr : '');
+  } catch (e) { CLOUD.msg = e.message || 'Upload stopped.'; }
+  bgEnd(); CLOUD.busy = false; CLOUD.prog = ''; cloudStatus(); if (all) cloudRe();
+}
+/* on the phone app, a notification keeps the work going with the app in the background (WorkService) */
+const bg = (t, x, d, n) => { try { window.AndroidApp?.bgWork?.(t, x, d, n); } catch {} }, bgEnd = () => { try { window.AndroidApp?.bgDone?.(); } catch {} };
 /* bring a book down, put its place in first, and open it there */
 async function cloudOpen(id, at) {
   const b = CLOUD.idx?.books[id]; if (!b) return;
   if (!(await DB.get('meta', id).catch(() => null))) {
     toast(`Downloading “${b.title}”…`, 60000);
-    let u8; try { u8 = await dec(await cget('b/' + b.f + '.bin')); } catch (e) { return toast("Couldn't download it: " + (e.message || 'decryption failed')); }
+    let u8; const need = async p => { const r = await cget(p); if (!r) { const e = new Error(`a part of it (${p}) isn't on GitHub. It may have been taken off, or the upload never finished; upload it again from the device that has it.`); throw e; } return r; };
+    try { if (b.parts) { const ps = []; for (let k = 0; k < b.parts; k++) { toast(`Downloading “${b.title}”… ${Math.round(k / b.parts * 100)}%`, 60000); ps.push(await dec(await need(`b/${b.f}.${k}.bin`))); } u8 = new Uint8Array(ps.reduce((a, q) => a + q.length, 0)); let o = 0; for (const q of ps) { u8.set(q, o); o += q.length; } } else u8 = await dec(await need('b/' + b.f + '.bin')); } catch (e) { return toast("Couldn't download it: " + (e.message || 'decryption failed')); }
     const st = { spine: 0, para: -1, seen: {}, marks: [], totals: {} }; if (at) Object.assign(st, { spine: at.spine, para: at.para, t: at.t });
     const n = CLOUD.idx.notes[id], s = CLOUD.idx.stars[id]; if (n) Object.assign(st, { noteHtml: n.html, notes: n.text, noteAt: n.at }); if (s) Object.assign(st, { stars: s.s, starsT: s.t });
     await DB.put('state', st, id);
-    await addFiles([new File([u8], b.title.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.epub', { type: 'application/epub+zip' })], b.ex ? { ex: b.ex, exTitle: b.exTitle } : {});
+    await addFiles([new File([u8], b.title.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.epub', { type: 'application/epub+zip' })], b.ex ? { ex: b.ex, exTitle: b.exTitle, fromCloud: true } : { fromCloud: true });
+    { const w = WANT.get(); w.add(id); WANT.put(w); }
     toast('Downloaded'); if (!b.ex) return;
   } else if (at) { const st = (await DB.get('state', id).catch(() => null)) || { seen: {}, marks: [], totals: {} }; Object.assign(st, { spine: at.spine, para: at.para, t: at.t }); await DB.put('state', st, id); }
   openBook(id);
@@ -4260,6 +4323,74 @@ async function cloudConnect(repo, token, pass, pass2) {
     CLOUD.key = key; }
   await DB.put('state', CLOUD.key, 'pr-cloud-key'); saveCloudCfg({ ...cloudCfg(), auto: true, wifi: true });
 }
+/* which books go online: a set kept on this device (pr-cloud-want); new books join it when "upload by themselves" is on */
+const WANT = { get: () => { try { return new Set(JSON.parse(localStorage.getItem('pr-cloud-want') || '[]')); } catch { return new Set(); } }, put: s => { try { localStorage.setItem('pr-cloud-want', JSON.stringify([...s])); } catch {} } };
+const fmtSize = n => !n ? '0 MB' : n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+/* sizes of books already here, measured once each (older books have none in their record) */
+async function bookSizes(metas, onEach) {
+  let sz = {}; try { sz = JSON.parse(localStorage.getItem('pr-sizes') || '{}'); } catch {}
+  for (const m of metas) if (m.size) sz[m.id] = m.size;
+  for (const m of metas) if (sz[m.id] == null) { const r = await DB.get('books', m.id).catch(() => null); sz[m.id] = r?.data?.byteLength || 0; onEach?.(m.id, sz[m.id]); }
+  try { localStorage.setItem('pr-sizes', JSON.stringify(sz)); } catch {} return sz;
+}
+async function cloudChoose() {
+  if (!cloudOn()) return;
+  document.getElementById('cloudDlg')?.remove();
+  const x = CLOUD.idx || await cloudFetchIdx().catch(() => emptyIdx()), op = OPENED.get(), groups = await getGroups();
+  const metas = ((await DB.all('meta')) || []).map(m => ({ ...m, opened: op[m.id] || m.opened || 0 }));
+  const here = new Set(metas.map(m => m.id)), want = WANT.get(); for (const id of Object.keys(x.books)) want.add(id);      // what is online counts as chosen
+  const pick = new Set([...want].filter(id => here.has(id) || x.books[id])), sizes = {}; for (const [id, b] of Object.entries(x.books)) sizes[id] = b.size;
+  const bg = document.createElement('div'); bg.id = 'chooseDlg'; bg.className = 'sheetbg';
+  bg.innerHTML = `<div class="sheet wide"><div class="sheeth">Choose what's online</div><div class="chtools"><button type="button" class="btn ghost" data-a="latest">+ Latest 20 read</button><button type="button" class="btn ghost" data-a="all">All</button><button type="button" class="btn ghost" data-a="none">None</button></div><div class="sheetl chlist"></div><div class="chsum" role="status"></div><div class="sheetf"><button type="button" class="btn ghost" data-a="no">Cancel</button><button type="button" class="btn" data-a="go">Save</button></div></div>`;
+  document.body.append(bg); const list = bg.querySelector('.chlist'), sum = bg.querySelector('.chsum'), boxes = new Map(), gboxes = [];
+  const last = ids => Math.max(0, ...ids.map(id => metas.find(m => m.id === id)?.opened || 0));
+  const row = (cls, label, sub) => { const l = document.createElement('label'); l.className = 'chr ' + cls; const c = document.createElement('input'); c.type = 'checkbox'; const t = document.createElement('span'); t.className = 'cht'; t.textContent = label; const s = document.createElement('small'); s.textContent = sub || ''; l.append(c, t, s); list.append(l); return [c, s]; };
+  const refresh = () => {
+    for (const [id, [c]] of boxes) c.checked = pick.has(id);
+    for (const g of gboxes) { const n = g.ids.filter(id => pick.has(id)).length; g.c.checked = n === g.ids.length; g.c.indeterminate = n > 0 && n < g.ids.length; g.s.textContent = `${g.ids.length} books · ${fmtSize(g.ids.reduce((a, id) => a + (sizes[id] || 0), 0))}`; }
+    const tot = [...pick].reduce((a, id) => a + (sizes[id] || 0), 0), on = Object.keys(x.books).reduce((a, id) => a + (x.books[id].size || 0), 0);
+    const add = [...pick].filter(id => !x.books[id]).length, rem = Object.keys(x.books).filter(id => !pick.has(id)).length;
+    sum.textContent = `${pick.size} chosen · ${fmtSize(tot)}${tot > 4e9 ? ' — over 4 GB' : ''}   (online now: ${Object.keys(x.books).length} · ${fmtSize(on)})${add ? ` · ${add} to upload` : ''}${rem ? ` · ${rem} to take off` : ''}`;
+    sum.classList.toggle('over', tot > 4e9);
+  };
+  const bookRow = (id, title, cls = '') => { const r = row('chb ' + cls, title, ''); boxes.set(id, r); r[0].onchange = () => { r[0].checked ? pick.add(id) : pick.delete(id); refresh(); }; };
+  const sub = id => (x.books[id] ? '● online · ' : '') + (sizes[id] != null ? fmtSize(sizes[id]) : '…');
+  // both shelves, each by latest read: groups (with their books under them) and single books together
+  for (const [shelf, ex] of [['Books', false], ['Chapters', true]]) {
+    const ms = metas.filter(m => !!m.ex === ex); if (!ms.length) continue;
+    const h = document.createElement('div'); h.className = 'chh'; h.textContent = shelf; list.append(h);
+    const items = [], seen = new Set();
+    for (const m of ms) { if (m.group && groups[m.group]) { if (seen.has(m.group)) continue; seen.add(m.group); const mem = ms.filter(b => b.group === m.group).sort((a, b) => natural(a.title, b.title)); items.push({ g: m.group, mem, t: last(mem.map(b => b.id)) }); } else items.push({ m, t: m.opened }); }
+    items.sort((a, b) => b.t - a.t || 0);
+    for (const it of items) {
+      if (it.m) { bookRow(it.m.id, it.m.title); continue; }
+      const [c, s] = row('chg', groups[it.g].name, ''), ids = it.mem.map(b => b.id); gboxes.push({ c, s, ids });
+      c.onchange = () => { ids.forEach(id => c.checked ? pick.add(id) : pick.delete(id)); refresh(); };
+      it.mem.forEach(b => bookRow(b.id, b.title, 'in'));
+    }
+  }
+  const only = Object.keys(x.books).filter(id => !here.has(id));
+  if (only.length) { const h = document.createElement('div'); h.className = 'chh'; h.textContent = 'Online, not on this device'; list.append(h); only.forEach(id => bookRow(id, x.books[id].title)); }
+  const subs = () => { for (const [id, [, s]] of boxes) s.textContent = sub(id); refresh(); };
+  subs();
+  bookSizes(metas.filter(m => !x.books[m.id]), (id, n) => { sizes[id] = n; const r = boxes.get(id); if (r) r[1].textContent = sub(id); }).then(sz => { Object.assign(sizes, sz); subs(); });
+  bg.querySelector('[data-a=latest]').onclick = () => { metas.filter(m => m.opened).sort((a, b) => b.opened - a.opened).slice(0, 20).forEach(m => pick.add(m.id)); refresh(); };
+  bg.querySelector('[data-a=all]').onclick = () => { boxes.forEach((_, id) => pick.add(id)); refresh(); };
+  bg.querySelector('[data-a=none]').onclick = () => { pick.clear(); refresh(); };
+  bg.querySelector('[data-a=no]').onclick = () => bg.remove();
+  bg.querySelector('[data-a=go]').onclick = async () => {
+    const rem = Object.keys(x.books).filter(id => !pick.has(id));
+    bg.style.visibility = 'hidden';
+    if (rem.length && !await ask(`Take ${rem.length} book${rem.length === 1 ? '' : 's'} off GitHub? ${only.some(id => rem.includes(id)) ? 'Some are not on this device and will be gone for good. ' : 'They stay on this device. '}Your place, notes and stars in them stay online.`, 'Take off')) { bg.style.visibility = ''; return; }
+    WANT.put(new Set([...pick].filter(id => here.has(id)))); bg.remove();
+    if (rem.length) { CLOUD.busy = true; CLOUD.prog = `Taking ${rem.length} off…`; cloudStatus();
+      try { for (let k = 0; k < 2; k++) try { const y = await cloudFetchIdx(), files = rem.filter(id => y.books[id]).flatMap(id => y.books[id].parts ? Array.from({ length: y.books[id].parts }, (_, k) => ({ path: `b/${y.books[id].f}.${k}.bin`, del: true })) : [{ path: 'b/' + y.books[id].f + '.bin', del: true }]); rem.forEach(id => delete y.books[id]); await cloudSave(y, files, 'Remove books'); break; } catch (e) { if (e.status !== 422 || k) throw e; }
+        CLOUD.msg = `Took ${rem.length} off.`; } catch (e) { CLOUD.msg = e.message; }
+      CLOUD.busy = false; CLOUD.prog = ''; }
+    cloudUploadBooks(true); if (!R) showLibrary();
+  };
+  refresh();
+}
 function cloudRe() { if (document.getElementById('cloudDlg')) showCloudDlg(); else if (!$('#panel').hidden) renderWords(); }
 function showCloudDlg() {
   let bg = document.getElementById('cloudDlg');
@@ -4277,25 +4408,32 @@ function renderCloud(u, dlg = false) {
       const rp = f('Repository', 'text', 'your-name/my-books', c.repo || ''), tk = f('Token', 'password', 'github_pat_…'), p1 = f('Passphrase', 'password', 'at least 8 characters'), p2 = f('Passphrase again (first device only)', 'password', '');
       const go = u.btn('btn', 'Connect');
       go.onclick = async () => { if (!rp.value.trim() || !tk.value.trim() || !p1.value) return; go.disabled = true; CLOUD.msg = 'Connecting…'; cloudStatus();
-        try { await cloudConnect(rp.value.trim(), tk.value.trim(), p1.value, p2.value); CLOUD.msg = 'Connected.'; await cloudPull(); cloudUploadBooks(true); await cloudPush(true); }
+        try { await cloudConnect(rp.value.trim(), tk.value.trim(), p1.value, p2.value); CLOUD.msg = 'Connected.'; await cloudPull(); await cloudPush(true); cloudRe(); return cloudChoose(); }
         catch (e) { if (!CLOUD.key) { const k = cloudCfg(); delete k.token; saveCloudCfg(k); } CLOUD.msg = e.message || 'Could not connect.'; }
         cloudRe(); };
       row(go);
     } else {
-      u.note(`Connected to ${c.repo}. ` + (CLOUD.idx ? `${Object.keys(CLOUD.idx.books).length} books online.` : ''));
-      u.toggle('Upload new books by themselves', !!c.auto, v => { saveCloudCfg({ ...cloudCfg(), auto: v }); if (v) cloudUploadBooks(); }, 'Each book you add goes online once, in the background.');
+      u.note(`Connected to ${c.repo}. ` + (CLOUD.idx ? `${Object.keys(CLOUD.idx.books).length} books online, ${fmtSize(Object.values(CLOUD.idx.books).reduce((a, b) => a + (b.size || 0), 0))}.` : ''));
+      if (CLOUD.bad) {      // a token that stopped working: replace it here, no need to disconnect
+        const r = u.E('div', 'urow stack'), i = u.E('input'); i.type = 'password'; i.placeholder = 'github_pat_…'; i.autocomplete = 'off'; i.setAttribute('aria-label', 'New token'); r.append(u.E('span', 'ul', 'New token'), i); u.add(r);
+        const ok = u.btn('btn', 'Use this token'); ok.onclick = async () => { if (!i.value.trim()) return; saveCloudCfg({ ...cloudCfg(), token: i.value.trim() }); CLOUD.msg = 'Checking…'; cloudStatus();
+          try { await cgh(''); CLOUD.msg = 'The new token works.'; await cloudPush(true); await cloudPull(); cloudUploadBooks(); } catch (e) { CLOUD.msg = e.message; } cloudRe(); };
+        row(ok);
+      }
+      u.toggle('Upload new books by themselves', !!c.auto, v => saveCloudCfg({ ...cloudCfg(), auto: v }), 'Each book you add from now on goes online once, in the background. Older books go online only if you choose them.');
       u.toggle('Only on Wi-Fi', !!c.wifi, v => saveCloudCfg({ ...cloudCfg(), wifi: v }), 'Books wait for Wi-Fi. Your place, notes and stars are small and go on any connection.');
-      const up = u.btn('btn', 'Put my library online'), sy = u.btn('btn ghost', 'Sync now');
-      up.onclick = () => cloudUploadBooks(true); sy.onclick = async () => { CLOUD.msg = 'Syncing…'; cloudStatus(); await cloudPush(true); await cloudPull(); CLOUD.msg = 'Up to date.'; cloudRe(); };
+      const up = u.btn('btn', 'Choose what’s online…'), sy = u.btn('btn ghost', 'Sync now');
+      up.onclick = cloudChoose; sy.onclick = async () => { CLOUD.msg = 'Syncing…'; cloudStatus(); await cloudPush(true); await cloudPull(); if (CLOUD.msg === 'Syncing…') CLOUD.msg = 'Up to date.'; cloudRe(); };
       up.disabled = sy.disabled = CLOUD.busy; row(up, sy);
       const off = u.btn('ureset', 'Disconnect this device'); off.style.margin = '6px auto';
       off.onclick = async () => { saveCloudCfg({ repo: c.repo }); CLOUD.key = null; CLOUD.idx = null; await DB.del('state', 'pr-cloud-key').catch(() => {}); cloudRe(); }; u.add(off);
     }
+    if (dlg) { const v = u.E('p', 'unote', 'Paragraph Reader ' + APP_VERSION); v.style.textAlign = 'center'; u.add(v); }
     const m = u.E('p', 'unote', CLOUD.prog || CLOUD.msg); m.id = 'cloudMsg'; m.setAttribute('role', 'status'); u.add(m);
   });
 }
 (async () => { try { const k = await DB.get('state', 'pr-cloud-key'); if (k && cloudCfg().token) { CLOUD.key = k; await cloudPull(); cloudUploadBooks(); } } catch {} })();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); else if (Date.now() - CLOUD.at > 30000) cloudPull(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); else { if (Date.now() - CLOUD.at > 30000) cloudPull(); cloudUploadBooks(); } });
 function renderSync(u) {
   const cfg = syncCfg(), row = (...els) => { const r = u.E('div', 'urow usync'); r.append(...els); u.add(r); return r; };
   u.label('Across devices');
