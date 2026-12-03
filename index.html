@@ -582,18 +582,33 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
    same lines, breaks and page turns), either at that size in the middle of the screen or scaled up to fill it. The
    framed copy is the real app (same storage); this outer page only holds the frame. */
 const MATCH = (() => { try { return JSON.parse(localStorage.getItem('pr-match') || '{}') || {}; } catch { return {}; } })();
-const FRAMED = new URLSearchParams(location.search).has('framed');
-const COLS_HERE = (() => { try { const st = JSON.parse(localStorage.getItem('pr-settings') || '{}'); return MATCH.mode === 'cols' && st.dark && st.drPlace === 'columns'; } catch { return false; } })();
-if (!window.AndroidApp && !FRAMED && window.top === window && MATCH.w && MATCH.h && (MATCH.mode === 'scale' || MATCH.mode === 'frame' || MATCH.mode === 'cols' && !COLS_HERE)) {
-  const u = new URL(location.href); u.searchParams.set('framed', '1');
-  document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;left:50%;top:50%;border:0;transform-origin:50% 50%;background:#000;box-shadow:0 0 0 1px #222}</style></head><body><iframe allow="clipboard-write"></iframe></body>';
-  const f = document.querySelector('iframe'); f.width = MATCH.w; f.height = MATCH.h; f.src = u.toString();
-  const fit = () => { const k = MATCH.mode === 'scale' ? Math.min(innerWidth / MATCH.w, innerHeight / MATCH.h) : Math.min(1, innerWidth / MATCH.w, innerHeight / MATCH.h); f.style.transform = `translate(-50%,-50%) scale(${k})`; };
-  fit(); addEventListener('resize', fit); f.addEventListener('load', () => f.contentWindow.focus());
-  // keys pressed with the pointer outside the frame still turn the pages
-  addEventListener('keydown', e => { try { f.contentWindow.focus(); f.contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, bubbles: true })); e.preventDefault(); } catch {} });
-  throw new Error('Paragraph Reader is shown in a phone-sized frame');
+const QS = new URLSearchParams(location.search), FRAMED = QS.get('framed') || '', FOLLOW = +QS.get('follow') || 0;
+/* the layout this placement wants on a computer: Columns laid out in the page itself, Scroll and Skein as phone-width
+   columns side by side (each column a phone-sized window, the ones after the first continuing the text), the rest one
+   phone-sized window */
+const matchLayout = st => !MATCH.mode || MATCH.mode === 'off' ? '' : MATCH.mode !== 'cols' ? 'single' : st.dark && st.drPlace === 'columns' ? 'page' : st.dark && (st.drPlace === 'scroll' || st.drPlace === 'skein') ? 'multi' : 'single';
+if (FOLLOW) {      // a following column: shows, never saves
+  Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {};
+  for (const m of ['put', 'add', 'delete', 'clear']) IDBObjectStore.prototype[m] = function () { return this.count(); };
 }
+{ let want = ''; try { want = matchLayout(JSON.parse(localStorage.getItem('pr-settings') || '{}')); } catch {}
+  if (!window.AndroidApp && !FRAMED && window.top === window && MATCH.w && MATCH.h && (want === 'single' || want === 'multi')) {
+    const n = want === 'multi' ? Math.max(1, Math.min(6, +MATCH.n || 3)) : 1, G = 14;
+    document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;border:0;transform-origin:0 0;background:#000}iframe.f{pointer-events:none}</style></head><body></body>';
+    const fr = [];
+    for (let k = 0; k < n; k++) { const f = document.createElement('iframe'), u = new URL(location.href); u.searchParams.set('framed', want); if (k) { u.searchParams.set('follow', k); f.className = 'f'; f.tabIndex = -1; } f.src = u.toString(); document.body.append(f); fr.push(f); }
+    const fit = () => {
+      const W = innerWidth, H = innerHeight;
+      if (n === 1) { const k = MATCH.mode === 'scale' ? Math.min(W / MATCH.w, H / MATCH.h) : Math.min(1, W / MATCH.w, H / MATCH.h), f = fr[0];
+        f.width = MATCH.w; f.height = MATCH.h; f.style.left = ((W - MATCH.w * k) / 2) + 'px'; f.style.top = ((H - MATCH.h * k) / 2) + 'px'; f.style.transform = `scale(${k})`; return; }
+      const k = (W - (n - 1) * G) / (n * MATCH.w), h = Math.round(H / k);      // columns the phone's width, the screen's height
+      fr.forEach((f, i) => { f.width = MATCH.w; f.height = h; f.style.left = (i * (MATCH.w * k + G)) + 'px'; f.style.top = '0'; f.style.transform = `scale(${k})`; });
+    };
+    fit(); addEventListener('resize', fit); fr[0].addEventListener('load', () => fr[0].contentWindow.focus());
+    addEventListener('message', e => { if (e.source === fr[0]?.contentWindow && e.data?.pr === 'pos') fr.slice(1).forEach((f, i) => f.contentWindow?.postMessage({ ...e.data, k: i + 1 }, '*')); });
+    addEventListener('keydown', e => { try { fr[0].contentWindow.focus(); fr[0].contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, bubbles: true })); e.preventDefault(); } catch {} });
+    throw new Error('Paragraph Reader is shown in phone-sized windows');
+  } }
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
 /* ================= ZIP ================= */
@@ -3788,7 +3803,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.87';
+const APP_VERSION = '1.88';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4275,8 +4290,8 @@ async function cloudLocal(x) {
   { const t = +localStorage.getItem('pr-modes-t') || 0; if (t > (x.modes?.t || 0) || !x.modes && set.presets?.length) { x.modes = { t: t || 1, list: modesOut() }; changed = true; } }      // the modes travel; sizes stay
   const op = OPENED.get(); for (const [id, t] of Object.entries(op)) if (t > (x.opened[id] || 0)) { x.opened[id] = t; changed = true; }      // "latest read" travels too
   if (!FRAMED && (window.AndroidApp || matchMedia('(pointer: coarse)').matches)) {      // a phone or tablet: its screen and sizes, for "Match my phone" on a computer
-    const me = x.devices[dev] || {}, land = innerWidth > innerHeight;
-    const prof = { ...me, [land ? 'land' : 'port']: [innerWidth, innerHeight], live: devPart(set), modes: Object.fromEntries((set.presets || []).map(p => [p.id, devPart(p.s)])) };
+    const me = x.devices[dev] || {}, land = innerWidth > innerHeight, sw = Math.max(screen.width, screen.height), sh = Math.min(screen.width, screen.height), big = Math.max(innerWidth, innerHeight) >= sw * .85;
+    const prof = { ...me, land: land && big ? [innerWidth, innerHeight] : (me.land && me.land[0] >= sw * .85 ? me.land : [sw, sh]), port: !land && big ? [innerWidth, innerHeight] : (me.port || [sh, sw]), live: devPart(set), modes: Object.fromEntries((set.presets || []).map(p => [p.id, devPart(p.s)])) };
     if (JSON.stringify(prof) !== JSON.stringify(me)) { x.devices[dev] = { ...prof, t: Date.now() }; changed = true; }
   }
   const g = await DB.get('state', 'general-notes').catch(() => null), gn = x.notes['general-notes'];
@@ -4532,7 +4547,7 @@ const cget2 = async (p, ref) => cgh('/contents/' + p + '?ref=' + encodeURICompon
 const phoneDims = p => p?.land || (p?.port ? [p.port[1], p.port[0]] : null);
 function matchApply() {
   if (window.AndroidApp || !MATCH.mode || MATCH.mode === 'off') return;
-  if (!FRAMED && !(MATCH.mode === 'cols' && set.dark && set.drPlace === 'columns')) return;
+  const lay = matchLayout(set); if (!FRAMED && lay !== 'page') return;
   const d = MATCH.modes?.[set.cur] || MATCH.live; if (!d) return;
   for (const [k, v] of Object.entries(d)) set[k] = DEVICE_SUB[k] ? { ...(set[k] || {}), ...v } : v;
   if (!FRAMED) {      // phone-width columns, as many as fit across this screen
@@ -4541,11 +4556,21 @@ function matchApply() {
     set.colN = Math.max(1, Math.min(16, Math.floor((innerWidth - 2 * side + gap) / (colW + gap))));
   }
 }
-function matchSwitch() {      // Phone columns: Columns placement is laid out here, any other in the phone-sized frame
-  if (window.AndroidApp || MATCH.mode !== 'cols') return;
-  const isCols = set.dark && set.drPlace === 'columns';
-  if (FRAMED ? isCols : !isCols) { saveSet(); window.top.location.reload(); }
+function matchSwitch() {      // the placement now wants another layout: the whole page again
+  if (window.AndroidApp || FOLLOW || !MATCH.mode || MATCH.mode === 'off') return;
+  const want = matchLayout(set), have = FRAMED || 'page';
+  if (want !== have) { saveSet(); window.top.location.reload(); }
 }
+/* the first column tells the others where it is; each shows the stretch after the one before it */
+if (FRAMED === 'multi' && !FOLLOW) { const sr = scrRender; scrRender = function () { const r = sr.apply(this, arguments);
+  try { if (SC && R) { const span = innerHeight - Math.max(PG.mt, 30) - Math.max(PG.mb, 30); window.parent.postMessage({ pr: 'pos', id: R.id, spine: R.spine, y: SC.y, span, cur: set.cur }, '*'); } } catch {} return r; }; }
+if (FOLLOW) { let busy = false, last = null;
+  addEventListener('message', async e => { const d = e.data; if (d?.pr !== 'pos') return; last = d; if (busy) return; busy = true;
+    try { for (let g = 0; g < 4 && last; g++) { const m = last; last = null;
+      if (!R || R.id !== m.id) await openBook(m.id);
+      if (!R) break; if (R.spine !== m.spine) await loadChapter(m.spine);
+      if (!SC) scrollCard(); if (!SC) break;
+      SC.y = Math.max(SC.yMin, Math.min(SC.yMax + m.span, m.y + m.k * m.span)); SC.self = true; scrRender(); } } catch (err) { console.warn(err); } busy = false; }); }
 async function matchSet(v) {
   let prof = null, dev = '';
   if (v !== 'off') {
@@ -4558,7 +4583,7 @@ async function matchSet(v) {
   if (!was && v !== 'off') try { localStorage.setItem('pr-match-own', JSON.stringify({ live: devPart(set), modes: Object.fromEntries(set.presets.map(p => [p.id, devPart(p.s)])) })); } catch {}
   if (was && v === 'off') try { const own = JSON.parse(localStorage.getItem('pr-match-own') || 'null'); if (own) { for (const p of set.presets) if (own.modes[p.id]) p.s = withDev(p.s, own.modes[p.id]); Object.assign(set, withDev({}, own.live)); } } catch {}
   const [w, h] = prof ? phoneDims(prof) : [0, 0];
-  try { localStorage.setItem('pr-match', JSON.stringify(v === 'off' ? { mode: 'off' } : { mode: v, dev, w, h, live: prof.live, modes: prof.modes })); } catch {}
+  try { localStorage.setItem('pr-match', JSON.stringify(v === 'off' ? { mode: 'off', n: MATCH.n } : { mode: v, n: MATCH.n || 3, dev, w, h, live: prof.live, modes: prof.modes })); } catch {}
   saveSet(); window.top.location.reload();
 }
 function cloudRe() { if (document.getElementById('cloudDlg')) showCloudDlg(); else if (!$('#panel').hidden) renderWords(); }
@@ -4603,7 +4628,7 @@ function renderCloud(u, dlg = false) {
     const m = u.E('p', 'unote', CLOUD.prog || CLOUD.msg); m.id = 'cloudMsg'; m.setAttribute('role', 'status'); u.add(m);
   });
 }
-(async () => { try { const k = await DB.get('state', 'pr-cloud-key'); if (k && cloudCfg().token) { CLOUD.key = k; await cloudPull(); cloudUploadBooks(); } } catch {} })();
+(async () => { if (FOLLOW) return; try { const k = await DB.get('state', 'pr-cloud-key'); if (k && cloudCfg().token) { CLOUD.key = k; await cloudPull(); cloudUploadBooks(); } } catch {} })();
 window.cloudSoon = () => { clearTimeout(cloudSoon.t); cloudSoon.t = setTimeout(() => cloudPush(true), 8000); };      // a settings change goes out a few seconds later
 setInterval(() => { if (document.visibilityState === 'visible' && cloudOn()) { cloudPush(); cloudPull(); } }, 120000);      // and every two minutes, both ways
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); else { if (Date.now() - CLOUD.at > 30000) cloudPull(); cloudUploadBooks(); } });
@@ -4823,6 +4848,7 @@ function renderFrame() {
       const m = MATCH.mode || 'off';
       u.seg('Match my phone', [['off', 'Off'], ['scale', 'Bigger'], ['frame', 'Phone column'], ['cols', 'Phone columns']], m, v => { if (v !== m) matchSet(v); },
         { off: 'This computer keeps its own sizes.', scale: 'The phone\'s screen, scaled up to fill this one: the same words on each screen, the same line breaks, only bigger.', frame: 'The phone\'s screen at its own size in the middle, dark around it: lines, breaks and pages exactly as on the phone.', cols: 'In the Columns placement: columns the width of the phone\'s, as many as fit across. In every other placement: the phone\'s screen in the middle, as Phone column.' });
+      if (m === 'cols') u.seg('Columns across (Scroll and Skein)', [[2, '2'], [3, '3'], [4, '4'], [5, '5']], +MATCH.n || 3, v => { MATCH.n = v; localStorage.setItem('pr-match', JSON.stringify(MATCH)); saveSet(); window.top.location.reload(); });
       if (m !== 'off' && MATCH.dev) u.note(`Following ${MATCH.dev}: ${MATCH.w} × ${MATCH.h}. Your phone's sizes are used for each mode; this computer's own come back when you choose Off.`);
     });
   }
