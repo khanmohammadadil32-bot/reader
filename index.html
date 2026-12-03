@@ -1057,7 +1057,7 @@ const MODEHIST = { get: () => { try { return JSON.parse(localStorage.getItem('pr
     for (;;) { try { localStorage.setItem('pr-modes-hist', JSON.stringify(h)); break; } catch { if (h.length <= 1) break; h.pop(); } } } catch {} } };
 try { const h = MODEHIST.get(); if (!h.length || Date.now() - h[0].at > 864e5) MODEHIST.add('daily'); } catch {}
 const modesOut = () => (set.presets || []).map(p => ({ ...p, s: stripDev(p.s) }));
-const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { if (FRAMED && !FOLLOW && MATCH.mode && MATCH.mode !== 'off' && set.cur) { const dp = devPart(set); MATCH.modes ||= {}; if (JSON.stringify(dp) !== JSON.stringify(MATCH.modes[set.cur] || MATCH.live)) { MATCH.modes[set.cur] = dp; localStorage.setItem('pr-match', JSON.stringify(MATCH)); } } } catch {} try { localStorage.setItem('pr-settings', JSON.stringify(set)); const mj = JSON.stringify(modesOut()), mw = localStorage.getItem('pr-modes'); localStorage.setItem('pr-modes', mj); if (mw && mw !== mj && performance.now() > 5000) { localStorage.setItem('pr-modes-t', String(Date.now())); window.cloudSoon?.(); } } catch {} };
+const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { if (FRAMED && !FOLLOW && MATCH.mode && MATCH.mode !== 'off' && set.cur) { const dp = devPart(set); MATCH.own ||= {}; if (JSON.stringify(dp) !== JSON.stringify(MATCH.own[set.cur] || MATCH.modes?.[set.cur] || MATCH.live)) { MATCH.own[set.cur] = dp; localStorage.setItem('pr-match', JSON.stringify(MATCH)); } } } catch {} try { localStorage.setItem('pr-settings', JSON.stringify(set)); const mj = JSON.stringify(modesOut()), mw = localStorage.getItem('pr-modes'); localStorage.setItem('pr-modes', mj); if (mw && mw !== mj && performance.now() > 5000) { localStorage.setItem('pr-modes-t', String(Date.now())); window.cloudSoon?.(); } } catch {} };
 const FONTS = { literata: '"Literata", Georgia, serif', georgia: 'Georgia, "Times New Roman", serif', sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 const hoverMode = () => set.input === 'hover' || (set.input === 'auto' && !set.dark && !FRAMED && matchMedia('(hover: hover) and (pointer: fine)').matches);      /* the dark room, and the phone's screen on a computer, go by taps and keys, never by pointing */
 /* sentences only: the sentence is the only highlight; no paragraph card, number line or paragraph fading */
@@ -3806,7 +3806,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.90';
+const APP_VERSION = '1.91';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4303,8 +4303,10 @@ async function cloudLocal(x) {
 }
 /* what the index has that is newer than this device: notes and stars come straight in; places are offered, not forced */
 async function cloudApply(x) {
-  if (!window.AndroidApp && MATCH.dev && x.devices?.[MATCH.dev]) { const p = x.devices[MATCH.dev], dm = phoneDims(p);
-    if (JSON.stringify([p.live, p.modes]) !== JSON.stringify([MATCH.live, MATCH.modes])) { Object.assign(MATCH, { live: p.live, modes: p.modes }, dm ? { w: dm[0], h: dm[1] } : {}); try { localStorage.setItem('pr-match', JSON.stringify(MATCH)); } catch {} matchApply(); applySettings(); if (R) { paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); } } }
+  if (!window.AndroidApp && !FOLLOW && MATCH.dev && x.devices?.[MATCH.dev] && (x.devices[MATCH.dev].t || 0) > (MATCH.pt || 0)) { const p = x.devices[MATCH.dev], dm = phoneDims(p), was = MATCH.modes || {};
+    MATCH.own ||= {}; for (const id of Object.keys(p.modes || {})) if (MATCH.pt && JSON.stringify(p.modes[id]) !== JSON.stringify(was[id])) delete MATCH.own[id];      // changed on the phone since: the phone's wins
+    if (MATCH.pt && JSON.stringify(p.live) !== JSON.stringify(MATCH.live) && !p.modes?.[set.cur]) delete MATCH.own[set.cur];
+    Object.assign(MATCH, { live: p.live, modes: p.modes, pt: p.t || Date.now() }, dm ? { w: dm[0], h: dm[1] } : {}); try { localStorage.setItem('pr-match', JSON.stringify(MATCH)); } catch {} matchApply(); applySettings(); if (R) { paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); } }
   const mt = +localStorage.getItem('pr-modes-t') || 0;
   if (x.modes?.t > mt && Array.isArray(x.modes.list)) try {      // newer modes from another device: this device's sizes kept in each
     try { localStorage.setItem('pr-settings-backup', JSON.stringify({ at: new Date().toISOString(), presets: set.presets, cur: set.cur })); } catch {}      // so "Put back" can undo it
@@ -4551,7 +4553,7 @@ const phoneDims = p => p?.land || (p?.port ? [p.port[1], p.port[0]] : null);
 function matchApply() {
   if (window.AndroidApp || !MATCH.mode || MATCH.mode === 'off') return;
   const lay = matchLayout(set); if (!FRAMED && lay !== 'page') return;
-  const d = MATCH.modes?.[set.cur] || MATCH.live; if (!d) return;
+  const d = MATCH.own?.[set.cur] || MATCH.modes?.[set.cur] || MATCH.live; if (!d) return;      /* what was set on this computer first, then the phone's */
   for (const [k, v] of Object.entries(d)) set[k] = DEVICE_SUB[k] ? { ...(set[k] || {}), ...v } : v;
   if (!FRAMED) {      // phone-width columns, as many as fit across this screen
     const pn = Math.max(1, Math.min(6, +d.colN || 4)), side = +d.colSide >= 0 ? +d.colSide : 24, gap = +d.colGap >= 0 ? +d.colGap : 22;
@@ -4591,7 +4593,7 @@ async function matchSet(v) {
   if (!was && v !== 'off') try { localStorage.setItem('pr-match-own', JSON.stringify({ live: devPart(set), modes: Object.fromEntries(set.presets.map(p => [p.id, devPart(p.s)])) })); } catch {}
   if (was && v === 'off') try { const own = JSON.parse(localStorage.getItem('pr-match-own') || 'null'); if (own) { for (const p of set.presets) if (own.modes[p.id]) p.s = withDev(p.s, own.modes[p.id]); Object.assign(set, withDev({}, own.live)); } } catch {}
   const [w, h] = prof ? phoneDims(prof) : [0, 0];
-  try { localStorage.setItem('pr-match', JSON.stringify(v === 'off' ? { mode: 'off', n: MATCH.n } : { mode: v, n: MATCH.n || 3, dev, w, h, live: prof.live, modes: prof.modes })); } catch {}
+  try { localStorage.setItem('pr-match', JSON.stringify(v === 'off' ? { mode: 'off', n: MATCH.n, own: MATCH.own } : { mode: v, n: MATCH.n || 3, dev, w, h, live: prof.live, modes: prof.modes, pt: prof.t || Date.now(), own: MATCH.own || {} })); } catch {}
   saveSet(); window.top.location.reload();
 }
 function cloudRe() { if (document.getElementById('cloudDlg')) showCloudDlg(); else if (!$('#panel').hidden) renderWords(); }
