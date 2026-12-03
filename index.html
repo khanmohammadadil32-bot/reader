@@ -517,7 +517,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
     <button type="button" class="btn ghost" id="selAll">All</button><button type="button" class="btn" id="selPin">⌂ Home</button><button type="button" class="btn ghost" id="selGroup">Group…</button><button type="button" class="btn ghost" id="selDel">Remove</button></div>
   <div id="recent" hidden><div class="shelfh">Latest read</div><div id="recentRow"></div></div>
   <div id="libTop"><div id="shelfMode" class="seg" role="group"><button type="button" data-v="books" aria-pressed="true">Books</button><button type="button" data-v="extracts" aria-pressed="false">Chapters</button><button type="button" data-v="notes" aria-pressed="false">Notes</button></div>
-    <div id="libTools"><label class="lsearch"><span aria-hidden="true">⌕</span><input id="libQ" type="search" placeholder="Search titles and authors" autocomplete="off"></label>
+    <div id="libTools"><label class="lsearch"><span aria-hidden="true">⌕</span><input id="libQ" type="search" name="pr-library-filter" placeholder="Search titles and authors" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other"></label>
     <select id="libSort" aria-label="Sort by"><option value="recent">Recent</option><option value="title">Title</option><option value="author">Author</option><option value="added">Date added</option><option value="progress">Progress</option></select>
     <div id="libView" class="seg" role="group" aria-label="View"><button type="button" data-v="grid" title="Covers" aria-label="Covers">▦</button><button type="button" data-v="small" title="Small covers" aria-label="Small covers">▪▪</button><button type="button" data-v="list" title="List" aria-label="List">☰</button></div></div></div>
   <div id="libFilter" role="group"><button type="button" data-v="all">All</button><button type="button" data-v="reading">Reading</button><button type="button" data-v="unread">Not started</button><button type="button" data-v="done">Finished</button></div>
@@ -1010,7 +1010,7 @@ const syncVolKeys = () => { try { window.AndroidApp?.setVolumeKeys?.(!!R && !!se
    in it; switching levels switches the whole set. */
 const snapSet = () => { const { levels, level, presets, cur, ...rest } = set; return JSON.parse(JSON.stringify(rest)); };
 const curPreset = () => (set.presets || []).find(p => p.id === set.cur);
-const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { localStorage.setItem('pr-settings', JSON.stringify(set)); } catch {} };
+const saveSet = () => { const cp = curPreset(); if (cp) cp.s = snapSet(); try { const j = JSON.stringify(set), was = localStorage.getItem('pr-settings'); localStorage.setItem('pr-settings', j); if (was && was !== j && performance.now() > 5000) { localStorage.setItem('pr-set-t', String(Date.now())); window.cloudSoon?.(); } /* (not the tidying-up done while starting) */ } catch {} };
 const FONTS = { literata: '"Literata", Georgia, serif', georgia: 'Georgia, "Times New Roman", serif', sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
 const hoverMode = () => set.input === 'hover' || (set.input === 'auto' && matchMedia('(hover: hover) and (pointer: fine)').matches);
 /* sentences only: the sentence is the only highlight; no paragraph card, number line or paragraph fading */
@@ -2675,7 +2675,7 @@ async function showLibrary() {
   { const pm = document.getElementById('pgMark'); if (pm) pm.hidden = true; }
   SEL.books.clear();
   if (notesOpen()) closeNotes();
-  if (R) { saveNow(); R.book.urls.forEach(u => u && URL.revokeObjectURL(u)); R = null; setTimeout(() => cloudPush(true), 300); }
+  if (R) { saveNow(); R.book.urls.forEach(u => u && URL.revokeObjectURL(u)); R = null; setTimeout(() => cloudPush(true), 300); try { localStorage.removeItem('pr-last'); } catch {} }
   closePanel();
   $('#reader').hidden = true; $('#library').hidden = false; document.body.classList.remove('dim');
   syncVolKeys(); syncEdges();
@@ -2786,6 +2786,7 @@ async function refreshShelf() {
   if (changed && !$('#library').hidden) showLibrary();
 }
 async function openBook(id) {
+  if (!window.AndroidApp) try { localStorage.setItem('pr-last', id); } catch {}      // a reload (or a tab the browser put to sleep) comes back to this book
   if (SEL.on) selEnd();
   const rec = await DB.get('books', id);
   const data = rec?.data || memBooks.get(id);
@@ -3749,7 +3750,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.74';
+const APP_VERSION = '1.75';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4188,6 +4189,7 @@ async function cloudLocal(x) {
     const n = x.notes[m.id]; if (st.noteAt && (!n || st.noteAt > n.at)) { x.notes[m.id] = { html: st.noteHtml || '', text: st.notes || '', at: st.noteAt }; changed = true; }
     const s = x.stars[m.id]; if (st.starsT && (!s || st.starsT > s.t)) { x.stars[m.id] = { s: st.stars || [], t: st.starsT }; changed = true; }
   }
+  { const t = +localStorage.getItem('pr-set-t') || 0; if (t > (x.settings?.t || 0)) { x.settings = { t, s: JSON.parse(localStorage.getItem('pr-settings') || '{}') }; changed = true; } }      // settings travel too
   const op = OPENED.get(); for (const [id, t] of Object.entries(op)) if (t > (x.opened[id] || 0)) { x.opened[id] = t; changed = true; }      // "latest read" travels too
   const g = await DB.get('state', 'general-notes').catch(() => null), gn = x.notes['general-notes'];
   if (g?.at && (!gn || g.at > gn.at)) { x.notes['general-notes'] = { html: g.html || '', text: g.text || '', at: g.at }; changed = true; }
@@ -4195,6 +4197,11 @@ async function cloudLocal(x) {
 }
 /* what the index has that is newer than this device: notes and stars come straight in; places are offered, not forced */
 async function cloudApply(x) {
+  if (x.settings?.t > (+localStorage.getItem('pr-set-t') || 0) && x.settings.s) try {      // newer settings from another device
+    for (const k of Object.keys(set)) if (!(k in x.settings.s)) delete set[k];
+    Object.assign(set, x.settings.s); localStorage.setItem('pr-settings', JSON.stringify(set)); localStorage.setItem('pr-set-t', String(x.settings.t));
+    applySettings(); if (R) { paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); } if (!$('#panel').hidden) try { changed('all'); } catch {}
+  } catch (e) { console.warn(e); }
   { const op = OPENED.get(); let ch = false; for (const [id, t] of Object.entries(x.opened || {})) if (t > (op[id] || 0)) { op[id] = t; ch = true; } if (ch) try { localStorage['pr-opened'] = JSON.stringify(op); } catch {} }
   for (const [id, n] of Object.entries(x.notes)) {
     if (id === 'general-notes') { const g = await DB.get('state', id).catch(() => null); if (!g?.at || n.at > g.at) await DB.put('state', { text: n.text, html: n.html, at: n.at }, id); continue; }
@@ -4209,8 +4216,8 @@ async function cloudApply(x) {
 async function cloudSave(x, files = [], msg = 'Update') { files.push({ path: 'i.bin', u8: await enc(new TextEncoder().encode(JSON.stringify(x))) }); await cloudCommit(files, msg); CLOUD.idx = x; CLOUD.at = Date.now(); }
 /* send this device's places, notes and stars; on a clash (another device wrote meanwhile) read again and retry once */
 async function cloudPush(force = false) {
-  if (!cloudOn() || CLOUD.busy || (!force && Date.now() - CLOUD.pushT < 15000)) return; CLOUD.pushT = Date.now();
-  for (let k = 0; k < 2; k++) try { const x = await cloudFetchIdx(); if (await cloudLocal(x)) await cloudSave(x, [], 'Places and notes from ' + deviceName()); return; } catch (e) { if (e.status !== 422 || k) { console.warn(e); CLOUD.msg = e.message; return; } }
+  if (!cloudOn() || CLOUD.pushing || (!force && Date.now() - CLOUD.pushT < 15000)) return; CLOUD.pushT = Date.now(); CLOUD.pushing = true;      // (goes out during a long upload too)
+  try { for (let k = 0; k < 4; k++) try { const x = await cloudFetchIdx(); if (await cloudLocal(x)) await cloudSave(x, [], 'Places and notes from ' + deviceName()); return; } catch (e) { if (e.status !== 422 || k === 3) { console.warn(e); CLOUD.msg = e.message; return; } await new Promise(r => setTimeout(r, 1500)); } } finally { CLOUD.pushing = false; }
 }
 async function cloudPull() {
   if (!cloudOn()) return; try { const x = await cloudFetchIdx(); await cloudApply(x); cloudBanner(); if (!R && !$('#library').hidden && showLibrary.v !== 'notes') showLibrary(); } catch (e) { console.warn(e); CLOUD.msg = e.message; }
@@ -4404,7 +4411,7 @@ function renderCloud(u, dlg = false) {
   u.card(() => {
     if (!cloudOn()) {
       u.note('Keep your books, your place in each, your notes and your stars in a private repository on your GitHub account, encrypted here with a passphrase before they leave this device, and pick up on another device where you left off. On GitHub: make a new private repository (say my-books); then Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate, Repository access: Only select repositories → that one, Permissions → Contents: Read and write. Use the same repository, token and passphrase on each device. If you forget the passphrase, what is online cannot be opened.');
-      const f = (lab, type, ph, v = '') => { const r = u.E('div', 'urow stack'), i = u.E('input'); i.type = type; i.placeholder = ph; i.value = v; i.autocomplete = 'off'; i.setAttribute('aria-label', lab); r.append(u.E('span', 'ul', lab), i); u.add(r); return i; };
+      const f = (lab, type, ph, v = '') => { const r = u.E('div', 'urow stack'), i = u.E('input'); i.type = type; i.placeholder = ph; i.value = v; i.autocomplete = type === 'password' ? 'new-password' : 'off'; i.name = 'pr-' + lab.toLowerCase().replace(/\W+/g, '-'); i.setAttribute('data-lpignore', 'true'); i.setAttribute('data-form-type', 'other'); i.setAttribute('aria-label', lab); r.append(u.E('span', 'ul', lab), i); u.add(r); return i; };
       const rp = f('Repository', 'text', 'your-name/my-books', c.repo || ''), tk = f('Token', 'password', 'github_pat_…'), p1 = f('Passphrase', 'password', 'at least 8 characters'), p2 = f('Passphrase again (first device only)', 'password', '');
       const go = u.btn('btn', 'Connect');
       go.onclick = async () => { if (!rp.value.trim() || !tk.value.trim() || !p1.value) return; go.disabled = true; CLOUD.msg = 'Connecting…'; cloudStatus();
@@ -4433,6 +4440,8 @@ function renderCloud(u, dlg = false) {
   });
 }
 (async () => { try { const k = await DB.get('state', 'pr-cloud-key'); if (k && cloudCfg().token) { CLOUD.key = k; await cloudPull(); cloudUploadBooks(); } } catch {} })();
+window.cloudSoon = () => { clearTimeout(cloudSoon.t); cloudSoon.t = setTimeout(() => cloudPush(true), 8000); };      // a settings change goes out a few seconds later
+setInterval(() => { if (document.visibilityState === 'visible' && cloudOn()) { cloudPush(); cloudPull(); } }, 120000);      // and every two minutes, both ways
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); else { if (Date.now() - CLOUD.at > 30000) cloudPull(); cloudUploadBooks(); } });
 function renderSync(u) {
   const cfg = syncCfg(), row = (...els) => { const r = u.E('div', 'urow usync'); r.append(...els); u.add(r); return r; };
@@ -4926,7 +4935,9 @@ decoCss();
 /* a book's own window (opened from its home-screen icon): straight into the book, no shelf drawn first */
 const LAUNCH = (() => { try { return window.AndroidApp?.launchBook?.() || new URLSearchParams(location.search).get('book') || ''; } catch { return ''; } })();
 if (LAUNCH) { $('#library').hidden = true; document.body.classList.add('bookwin'); }
-const LIB_READY = LAUNCH ? openBook(LAUNCH).then(() => { if (!R) return showLibrary(); }, () => showLibrary()) : showLibrary();
+try { const q = document.getElementById('libQ'); q.value = ''; addEventListener('pageshow', () => { if (q.value && !q.matches(':focus')) { q.value = ''; } }); } catch {}      // no left-over or browser-filled search
+const LAST = !LAUNCH && !window.AndroidApp ? (() => { try { return localStorage.getItem('pr-last') || ''; } catch { return ''; } })() : '';
+const LIB_READY = (LAUNCH || LAST) ? openBook(LAUNCH || LAST).then(() => { if (!R) return showLibrary(); }, () => showLibrary()) : showLibrary();
 </script>
 </body>
 </html>
