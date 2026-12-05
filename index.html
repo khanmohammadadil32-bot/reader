@@ -588,7 +588,7 @@ const QS = new URLSearchParams(location.search), FRAMED = QS.get('framed') || ''
    phone-sized window */
 const matchLayout = st => !MATCH.mode || MATCH.mode === 'off' ? '' : MATCH.mode !== 'cols' ? 'single' : st.dark && st.drPlace === 'columns' ? 'page' : st.dark && (st.drPlace === 'scroll' || st.drPlace === 'skein') ? 'multi' : 'single';
 if (FRAMED) {      // inside a phone-sized window: no scroll bars (the phone shows none either)
-  const st = document.createElement('style'); st.textContent = 'html,body,*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}' + (FOLLOW ? '#foot,#sentCount,#chapNav,#progress,#noteBtn,#panel,#toast{display:none!important}' : ''); document.head.append(st);      /* the columns after the first: text only, one menu (the first column's) for all */
+  const st = document.createElement('style'); st.textContent = 'html,body{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}#panel .pane,.sheetl,#nText{scrollbar-width:thin!important;scrollbar-color:#7a6a4f transparent}' + (FOLLOW ? '#foot,#sentCount,#chapNav,#progress,#noteBtn,#panel,#toast{display:none!important}' : ''); document.head.append(st);      /* the columns after the first: text only, one menu (the first column's) for all */
 }
 if (FOLLOW) {      // a following column: shows, never saves
   Storage.prototype.setItem = function () {}; Storage.prototype.removeItem = function () {};
@@ -3806,7 +3806,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.91';
+const APP_VERSION = '1.93';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -5148,6 +5148,16 @@ const LAUNCH = (() => { try { return window.AndroidApp?.launchBook?.() || new UR
 if (LAUNCH) { $('#library').hidden = true; document.body.classList.add('bookwin'); }
 try { const q = document.getElementById('libQ'); q.value = ''; addEventListener('pageshow', () => { if (q.value && !q.matches(':focus')) { q.value = ''; } }); } catch {}      // no left-over or browser-filled search
 try { matchApply(); applySettings(); } catch {}
+/* On the phone: a newer web copy (GitHub Pages) is fetched in the background and handed to the app, which uses it from
+   the next start in place of the built-in one (same origin, so books and settings stay). */
+if (window.AndroidApp?.saveWeb) setTimeout(() => {
+  const newer = (a, b) => { a = a.split('.').map(Number); b = b.split('.').map(Number); for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
+  fetch('https://khanmohammadadil32-bot.github.io/reader/index.html?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+    const v = (/const APP_VERSION = '([\d.]+)'/.exec(t) || [])[1];
+    if (!v || !t.includes('</html>') || !newer(v, APP_VERSION)) return;
+    if (window.AndroidApp.saveWeb(v, t) === 'ok') { const el = $('#toast'); toast(`Update ${v} ready. Tap here to use it now.`, 15000); if (el) el.onclick = () => location.reload(); }
+  }).catch(() => {});
+}, 5000);
 const LAST = !LAUNCH && !window.AndroidApp ? (() => { try { return localStorage.getItem('pr-last') || ''; } catch { return ''; } })() : '';
 const LIB_READY = (LAUNCH || LAST) ? openBook(LAUNCH || LAST).then(() => { if (!R) return showLibrary(); }, () => showLibrary()) : showLibrary();
 </script>
