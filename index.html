@@ -1750,14 +1750,17 @@ function colRebalance(L, f, on) {
   if (!g) { g = document.createElement('div'); g.className = 'cflow2'; L.append(g); }
   if (g.dataset.key !== CL.key) {
     g.hidden = true; f.style.visibility = '';
-    const lh = parseFloat(getComputedStyle(f).lineHeight) || 20, x = CL.x0 + 2, y = CL.lo + lh / 2;
-    let rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
-    if (!rg && document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { rg = document.createRange(); rg.setStart(p.offsetNode, p.offset); } }
-    if (!rg || !f.contains(rg.startContainer)) { g.hidden = true; return; }
-    // back to the very start of that line (the point may fall inside its first letter)
-    for (let t = 0; t < 4 && rg.startContainer.nodeType === 3 && rg.startOffset > 0; t++) {
-      const c = document.createRange(); c.setStart(rg.startContainer, rg.startOffset - 1); c.setEnd(rg.startContainer, rg.startOffset); const r = c.getBoundingClientRect();
-      if (r.width && r.left >= CL.x0 - 2 && Math.abs(r.top + r.height / 2 - y) < lh) rg.setStart(rg.startContainer, rg.startOffset - 1); else break; }
+    // where the last screen begins, by position within the text (not by pointing at the screen, which can still be sliding)
+    const fl = f.getBoundingClientRect().left, edge = (CL.screens - 1) * CL.step - CL.gap / 2, at = (node, o) => { const c = document.createRange(); c.setStart(node, o); c.setEnd(node, o + 1); const r = c.getClientRects()[0]; return r ? r.left - fl : -1; };
+    let rg = null; const tw = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t && !rg; t = tw.nextNode()) {
+      if (!t.data.length) continue; const all0 = document.createRange(); all0.selectNodeContents(t);
+      const rs = [...all0.getClientRects()]; if (!rs.length || Math.max(...rs.map(r => r.right)) - fl <= edge) continue;
+      let lo2 = 0, hi2 = t.data.length - 1;      // the first letter that sits on the last screen
+      while (lo2 < hi2) { const m = (lo2 + hi2) >> 1; if (at(t, m) >= edge) hi2 = m; else lo2 = m + 1; }
+      rg = document.createRange(); rg.setStart(t, lo2);
+    }
+    if (!rg) { g.hidden = true; return; }
     const all = document.createRange(); all.setStart(rg.startContainer, rg.startOffset); all.setEnd(f, f.childNodes.length);
     const para = rg.startContainer.nodeType === 1 ? rg.startContainer.closest?.('.cp') : rg.startContainer.parentElement?.closest('.cp');
     let mid = false; if (para) { const b = document.createRange(); b.setStart(para, 0); b.setEnd(rg.startContainer, rg.startOffset); mid = b.toString().trim().length > 0; }
@@ -3841,7 +3844,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.95';
+const APP_VERSION = '1.96';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
