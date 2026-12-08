@@ -1721,17 +1721,52 @@ function colCard() {
     CL = { key, step: W + gap, k: -1 };
     const last = f.lastElementChild; CL.screens = Math.max(1, Math.ceil(((last ? last.offsetLeft + last.offsetWidth : W) + 1) / CL.step - 1e-6));
     CL.starts = [...f.children].map(c => Math.floor(c.offsetLeft / CL.step));
+    // how many columns the last screen fills: fewer than all of them, and that screen is laid out again in just that many
+    f.style.transform = 'none'; CL.n = n; CL.W = W; CL.gap = gap; CL.H = H; CL.x0 = sL + side; CL.lo = lo;
+    { const rg = document.createRange(); rg.selectNodeContents(f); const fl = f.getBoundingClientRect().left, rs = [...rg.getClientRects()].filter(r => r.width > 0);
+      const far = rs.length ? Math.max(...rs.map(r => r.right)) - fl : W, colW = (W - (n - 1) * gap) / n;
+      CL.screens = Math.max(CL.screens, Math.ceil((far + gap * .5) / CL.step - 1e-6));      // (a last paragraph running on into one more screen counts it)
+      const right = far - (CL.screens - 1) * CL.step;
+      CL.used = Math.max(1, Math.min(n, Math.ceil((right + gap * .5) / (colW + gap)))); }
   }
   L.style.clipPath = `inset(0 ${Math.max(0, sR + side - 2).toFixed(0)}px 0 ${Math.max(0, sL + side - 2).toFixed(0)}px)`;      // only this screen's columns
   L.hidden = false; document.body.classList.add('scrolling', 'colsOn');
-  if (!CL.self) { const i = Math.max(0, R.lit); colShow(CL.starts[i] ?? 0); }
+  if (!CL.self) { const i = Math.max(0, R.lit), a = CL.starts[i] ?? 0, b = CL.starts[i + 1] ?? CL.screens - 1;
+    colShow(CL.k >= a && CL.k <= b ? CL.k : a); }      // a screen already showing that paragraph (its later part, say) stays
 }
 function colShow(k) {
   k = Math.max(0, Math.min(CL.screens - 1, k)); CL.k = k;
-  $('#cols').firstChild.style.transform = `translateX(${(-k * CL.step).toFixed(1)}px)`;
+  const L = $('#cols'), f = L.firstChild; f.style.transform = `translateX(${(-k * CL.step).toFixed(1)}px)`;
+  colRebalance(L, f, k === CL.screens - 1 && CL.used < CL.n);
   const pi = CL.starts.findIndex(v => v >= k), i = pi < 0 ? R.paras.length - 1 : (CL.starts[pi] > k ? Math.max(0, pi - 1) : pi);
   if (i !== R.lit) { CL.self = true; try { R.drDir = 0; light(i); } finally { CL.self = false; } }
   const fp = $('#footPage'); if (fp) fp.textContent = `Page ${k + 1} / ${CL.screens}`;
+}
+/* the last screen of a chapter, when it fills fewer columns than there are: the same text in just that many columns,
+   wider and evened out, from where the screen begins (a paragraph cut there carries on without its indent) */
+function colRebalance(L, f, on) {
+  let g = L.querySelector('.cflow2');
+  if (!on) { if (g) g.hidden = true; f.style.visibility = ''; return; }
+  if (!g) { g = document.createElement('div'); g.className = 'cflow2'; L.append(g); }
+  if (g.dataset.key !== CL.key) {
+    g.hidden = true; f.style.visibility = '';
+    const lh = parseFloat(getComputedStyle(f).lineHeight) || 20, x = CL.x0 + 2, y = CL.lo + lh / 2;
+    let rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+    if (!rg && document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { rg = document.createRange(); rg.setStart(p.offsetNode, p.offset); } }
+    if (!rg || !f.contains(rg.startContainer)) { g.hidden = true; return; }
+    // back to the very start of that line (the point may fall inside its first letter)
+    for (let t = 0; t < 4 && rg.startContainer.nodeType === 3 && rg.startOffset > 0; t++) {
+      const c = document.createRange(); c.setStart(rg.startContainer, rg.startOffset - 1); c.setEnd(rg.startContainer, rg.startOffset); const r = c.getBoundingClientRect();
+      if (r.width && r.left >= CL.x0 - 2 && Math.abs(r.top + r.height / 2 - y) < lh) rg.setStart(rg.startContainer, rg.startOffset - 1); else break; }
+    const all = document.createRange(); all.setStart(rg.startContainer, rg.startOffset); all.setEnd(f, f.childNodes.length);
+    const para = rg.startContainer.nodeType === 1 ? rg.startContainer.closest?.('.cp') : rg.startContainer.parentElement?.closest('.cp');
+    let mid = false; if (para) { const b = document.createRange(); b.setStart(para, 0); b.setEnd(rg.startContainer, rg.startOffset); mid = b.toString().trim().length > 0; }
+    g.replaceChildren(all.cloneContents());
+    if (mid && g.firstElementChild) g.firstElementChild.style.textIndent = '0';
+    g.style.cssText = f.style.cssText; g.style.transform = 'none'; g.style.columnCount = CL.used; g.style.columnFill = 'balance'; g.style.visibility = '';
+    g.dataset.key = CL.key;
+  }
+  g.hidden = false; f.style.visibility = 'hidden';
 }
 function colStep(d) {
   if (!CL || !colMode()) return false;
@@ -3806,7 +3841,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.94';
+const APP_VERSION = '1.95';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
