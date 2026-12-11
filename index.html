@@ -3850,7 +3850,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '1.97';
+const APP_VERSION = '1.98';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4678,7 +4678,8 @@ function renderCloud(u, dlg = false) {
       const off = u.btn('ureset', 'Disconnect this device'); off.style.margin = '6px auto';
       off.onclick = async () => { saveCloudCfg({ repo: c.repo }); CLOUD.key = null; CLOUD.idx = null; await DB.del('state', 'pr-cloud-key').catch(() => {}); cloudRe(); }; u.add(off);
     }
-    if (dlg) { const v = u.E('p', 'unote', 'Paragraph Reader ' + APP_VERSION); v.style.textAlign = 'center'; u.add(v); }
+    if (dlg) { const v = u.E('p', 'unote', 'Paragraph Reader ' + APP_VERSION); v.style.textAlign = 'center'; u.add(v);
+      if (window.AndroidApp?.saveWeb) { const a = u.E('a', '', 'Check for an update'); a.href = '#'; a.style.cssText = 'display:block;text-align:center;margin-top:4px;color:inherit;opacity:.8'; a.onclick = e => { e.preventDefault(); a.textContent = 'Checking…'; checkUpdate(true).then(r => { a.textContent = r === 'ready' ? 'Update ready: tap the note below' : 'Check for an update'; }); }; u.add(a); } }
     const m = u.E('p', 'unote', CLOUD.prog || CLOUD.msg); m.id = 'cloudMsg'; m.setAttribute('role', 'status'); u.add(m);
   });
 }
@@ -5194,14 +5195,28 @@ try { const q = document.getElementById('libQ'); q.value = ''; addEventListener(
 try { matchApply(); applySettings(); } catch {}
 /* On the phone: a newer web copy (GitHub Pages) is fetched in the background and handed to the app, which uses it from
    the next start in place of the built-in one (same origin, so books and settings stay). */
-if (window.AndroidApp?.saveWeb) setTimeout(() => {
+/* Checked 5 s after start, again whenever the app comes back to the front (at most every 20 minutes), and by hand
+   from the version line in Library online. */
+let updLast = 0, updReady = '';
+function checkUpdate(manual) {
+  if (!window.AndroidApp?.saveWeb) return Promise.resolve('');
+  updLast = Date.now();
   const newer = (a, b) => { a = a.split('.').map(Number); b = b.split('.').map(Number); for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
-  fetch('https://khanmohammadadil32-bot.github.io/reader/index.html?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+  const ready = v => { updReady = v; const el = $('#toast'); toast(`Update ${v} ready. Tap here to use it now.`, 30000); if (el) el.onclick = () => location.reload(); return 'ready'; };
+  if (updReady) return Promise.resolve(ready(updReady));
+  return fetch('https://khanmohammadadil32-bot.github.io/reader/index.html?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
     const v = (/const APP_VERSION = '([\d.]+)'/.exec(t) || [])[1];
-    if (!v || !t.includes('</html>') || !newer(v, APP_VERSION)) return;
-    if (window.AndroidApp.saveWeb(v, t) === 'ok') { const el = $('#toast'); toast(`Update ${v} ready. Tap here to use it now.`, 15000); if (el) el.onclick = () => location.reload(); }
-  }).catch(() => {});
-}, 5000);
+    if (!v || !t.includes('</html>')) { if (manual) toast('Could not reach the update.'); return 'fail'; }
+    if (!newer(v, APP_VERSION)) { if (manual) toast(`${APP_VERSION} is the newest.`); return 'none'; }
+    const r = window.AndroidApp.saveWeb(v, t);
+    if (r === 'ok') return ready(v);
+    if (manual) toast(`Update ${v} could not be saved (${r}).`); return r;
+  }).catch(() => { if (manual) toast('Could not reach the update: no connection?'); return 'fail'; });
+}
+if (window.AndroidApp?.saveWeb) {
+  setTimeout(() => checkUpdate(false), 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - updLast > 20 * 60e3) checkUpdate(false); });
+}
 const LAST = !LAUNCH && !window.AndroidApp ? (() => { try { return localStorage.getItem('pr-last') || ''; } catch { return ''; } })() : '';
 const LIB_READY = (LAUNCH || LAST) ? openBook(LAUNCH || LAST).then(() => { if (!R) return showLibrary(); }, () => showLibrary()) : showLibrary();
 </script>
