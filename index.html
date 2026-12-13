@@ -1018,6 +1018,8 @@ const DB = (() => {
     get: (s, k) => tx(s, 'readonly', (os, m) => os ? os.get(k) : { result: m.get(k) }),
     del: (s, k) => tx(s, 'readwrite', (os, m) => os ? os.delete(k) : m.delete(k)),
     all: (s) => tx(s, 'readonly', (os, m) => os ? os.getAll() : { result: [...m.values()] }),
+    many: (s, ks) => tx(s, 'readonly', (os, m) => { const out = []; if (!os) return { result: ks.map(k => m.get(k)) };      // several keys in one go, not one trip each
+      ks.forEach((k, i) => { const r = os.get(k); r.onsuccess = () => { out[i] = r.result; }; }); return { result: out }; }),
   };
 })();
 
@@ -3896,7 +3898,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.02';
+const APP_VERSION = '2.03';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4376,8 +4378,9 @@ async function cloudFetchIdx() { const raw = await cget('i.bin'); const x = raw 
 /* what this device has that is newer than the index */
 async function cloudLocal(x) {
   let changed = false; const dev = deviceName();
-  for (const m of (await DB.all('meta')) || []) {
-    const st = await DB.get('state', m.id).catch(() => null); if (!st) continue;
+  const metas = (await DB.all('meta')) || [], sts = await DB.many('state', metas.map(m => m.id)).catch(() => []);      // one read for the whole shelf
+  for (const [i, m] of metas.entries()) {
+    const st = sts[i]; if (!st) continue;
     const r = x.read[m.id]; if (st.t && (!r || st.t > r.t)) { x.read[m.id] = { spine: st.spine, para: st.para, t: st.t, dev, n: m.spineLen || 0 }; changed = true; }
     const n = x.notes[m.id]; if (st.noteAt && (!n || st.noteAt > n.at)) { x.notes[m.id] = { html: st.noteHtml || '', text: st.notes || '', at: st.noteAt }; changed = true; }
     const s = x.stars[m.id]; if (st.starsT && (!s || st.starsT > s.t)) { x.stars[m.id] = { s: st.stars || [], t: st.starsT }; changed = true; }
@@ -4731,10 +4734,11 @@ function renderCloud(u, dlg = false) {
     const m = u.E('p', 'unote', CLOUD.prog || CLOUD.msg); m.id = 'cloudMsg'; m.setAttribute('role', 'status'); u.add(m);
   });
 }
-(async () => { if (FOLLOW) return; try { const k = await DB.get('state', 'pr-cloud-key'); if (k && cloudCfg().token) { CLOUD.key = k; await cloudPull(); cloudUploadBooks(); } } catch {} })();
+(async () => { if (FOLLOW) return; try { const k = await DB.get('state', 'pr-cloud-key'); if (k && cloudCfg().token) { CLOUD.key = k; await new Promise(r => setTimeout(r, 4000)); await cloudPull(); cloudUploadBooks(); } } catch {} })();      // after the app has opened, not while it opens
 window.cloudSoon = () => { clearTimeout(cloudSoon.t); cloudSoon.t = setTimeout(() => cloudPush(true), 8000); };      // a settings change goes out a few seconds later
 setInterval(() => { if (document.visibilityState === 'visible' && cloudOn()) { cloudPush(); cloudPull(); } }, 120000);      // and every two minutes, both ways
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); else { if (Date.now() - CLOUD.at > 30000) cloudPull(); cloudUploadBooks(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); else setTimeout(() => { if (document.hidden) return; if (Date.now() - CLOUD.at > 120000) cloudPull(); if (cloudMayUpload()) cloudUploadBooks(); }, 2500); });      // not while the app is coming back up
+const cloudMayUpload = () => { const x = CLOUD.idx; if (!x?.books) return true; for (const id of WANT.get()) if (!x.books[id]) return true; return false; };      // anything chosen still not online?
 function renderSync(u) {
   const cfg = syncCfg(), row = (...els) => { const r = u.E('div', 'urow usync'); r.append(...els); u.add(r); return r; };
   u.label('Across devices');
