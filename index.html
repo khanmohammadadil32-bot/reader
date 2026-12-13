@@ -983,7 +983,7 @@ function mendParas(root) {
 }
 
 /* ================= Storage ================= */
-const metaOf = b => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, added: b.added, opened: b.opened, spineLen: b.spineLen, group: b.group, sv: b.sv, ex: b.ex, size: b.size });
+const metaOf = b => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, thumb: b.thumb, added: b.added, opened: b.opened, spineLen: b.spineLen, group: b.group, sv: b.sv, ex: b.ex, size: b.size });
 /* when each book was last opened: kept apart from the book, so opening one doesn't write its whole file back */
 const OPENED = { get: () => { try { return JSON.parse(localStorage['pr-opened'] || '{}'); } catch { return {}; } },
   mark(id) { const o = this.get(); o[id] = Date.now(); try { localStorage['pr-opened'] = JSON.stringify(o); } catch {} } };
@@ -2638,11 +2638,31 @@ async function addFiles(files, opts = {}) {
 }
 const memBooks = new Map();
 
+/* Covers on the shelf: a small copy of each (made once, kept with the book's shelf entry), one address per book
+   reused on every visit, and pictures off screen left until they are scrolled to. */
+const COVURL = new Map();
+function coverImg(b) {
+  const src = b.thumb || b.cover, im = document.createElement('img'); im.alt = ''; im.decoding = 'async'; im.loading = 'lazy';
+  let c = COVURL.get(b.id); if (!c || c.size !== src.size || c.thumb !== !!b.thumb) { if (c) URL.revokeObjectURL(c.url); c = { size: src.size, thumb: !!b.thumb, url: URL.createObjectURL(src) }; COVURL.set(b.id, c); }
+  im.src = c.url; if (!b.thumb) thumbLater(b); return im;
+}
+const THQ = new Set(); let thBusy = false;
+function thumbLater(b) { if (!b.cover || THQ.has(b.id)) return; THQ.add(b.id); if (!thBusy) setTimeout(thumbRun, 1500); }
+async function thumbRun() {
+  if (thBusy) return; thBusy = true;
+  try { for (const id of [...THQ]) {
+    const m = await DB.get('meta', id).catch(() => null); THQ.delete(id); if (!m?.cover || m.thumb) continue;
+    try { const bm = await createImageBitmap(m.cover), w = Math.min(360, bm.width), h = Math.round(bm.height * w / bm.width), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(bm, 0, 0, w, h); bm.close?.();
+      const t = await new Promise(r => cv.toBlob(r, 'image/jpeg', .82)); if (t && t.size < m.cover.size) { m.thumb = t; await DB.put('meta', m); } else { m.thumb = m.cover; await DB.put('meta', m); } } catch { m.thumb = m.cover; await DB.put('meta', m).catch(() => {}); }
+    await new Promise(r => setTimeout(r, 40));      // a little at a time, so the shelf stays smooth
+  } } finally { thBusy = false; }
+}
 function bookCard(b, s) {
   const card = document.createElement('div');
   card.className = 'book'; card.tabIndex = 0; card.setAttribute('role', 'button');
   const cov = document.createElement('div'); cov.className = 'cover';
-  if (b.cover) { const im = document.createElement('img'); im.alt = ''; im.src = URL.createObjectURL(b.cover); cov.append(im); } else cov.textContent = b.title;
+  if (b.cover) cov.append(coverImg(b)); else cov.textContent = b.title;
   const t = document.createElement('div'); t.className = 't'; t.textContent = b.title;
   const a = document.createElement('div'); a.className = 'a'; a.textContent = b.author || '';
   const pr = progressOf(b, s), p = document.createElement('div'); p.className = 'p';
@@ -2785,7 +2805,7 @@ $('#libSort').onchange = e => { LIBV.sort = e.target.value; saveLibV(); showLibr
 function recentCard(b, s) {
   const card = document.createElement('div'); card.className = 'rbook'; card.tabIndex = 0; card.setAttribute('role', 'button');
   const cov = document.createElement('div'); cov.className = 'cover';
-  if (b.cover) { const im = document.createElement('img'); im.alt = ''; im.src = URL.createObjectURL(b.cover); cov.append(im); } else cov.textContent = b.title;
+  if (b.cover) cov.append(coverImg(b)); else cov.textContent = b.title;
   const n = b.spineLen || 1, at = s ? Math.min(1, (s.spine + (s.para >= 0 ? .5 : 0)) / n) : 0;
   const bar = document.createElement('div'); bar.className = 'bar'; const fill = document.createElement('i'); fill.style.width = Math.round(at * 100) + '%'; bar.append(fill);
   const t = document.createElement('div'); t.className = 't'; t.textContent = b.title;
@@ -2799,7 +2819,7 @@ function groupCard(gid, g, members) {
   card.className = 'book group-card'; card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', `${g.name}, group of ${members.length} books`);
   const cov = document.createElement('div'); cov.className = 'cover stack';
   members.slice(0, 3).forEach((b, k) => { const c = document.createElement('div'); c.className = 'sc sc' + k;
-    if (b.cover) { const im = document.createElement('img'); im.alt = ''; im.src = URL.createObjectURL(b.cover); c.append(im); } else c.textContent = b.title; cov.prepend(c); });
+    if (b.cover) c.append(coverImg(b)); else c.textContent = b.title; cov.prepend(c); });
   const t = document.createElement('div'); t.className = 't'; t.textContent = g.name;
   const p = document.createElement('div'); p.className = 'p'; p.textContent = `${members.length} books`;
   card.append(cov, t, p);
@@ -2830,7 +2850,7 @@ async function showLibrary() {
   if (all.some(b => b.sv !== 3)) setTimeout(refreshShelf, 400);
   $('#drop').hidden = all.length > 0 || exV; $('#exEmpty').hidden = !(exV && !all.length); $('#recent').hidden = $('#shelfHead').hidden = true;
   const head = $('#groupHead'), q = $('#libQ').value.trim().toLowerCase();
-  const st = new Map((await Promise.all(all.map(b => DB.get('state', b.id).catch(() => null)))).map((x, i) => [all[i].id, x]));
+  const st = new Map(((await DB.many('state', all.map(b => b.id)).catch(() => [])) || []).map((x, i) => [all[i].id, x]));      // one read, not one per book
   const pr = b => progressOf(b, st.get(b.id));
   const keep = b => (!q || `${b.title} ${b.author || ''}`.toLowerCase().includes(q)) && (LIBV.filter === 'all' || pr(b).k === LIBV.filter);
   const cmp = { recent: (a, b) => (b.opened || b.added) - (a.opened || a.added), title: (a, b) => natural(a.title, b.title), added: (a, b) => (b.added || 0) - (a.added || 0),
@@ -2909,13 +2929,15 @@ function joinState(book, st) {
 }
 /* the shelf shows chapter counts from its own small copy; bring every book's up to date with the joined chapters,
    one book at a time in the background, then redraw the shelf once */
-async function refreshShelf() {
+async function refreshShelf() {      // (refreshShelf.no: set just below)
   if (refreshShelf.busy) return; refreshShelf.busy = true; let changed = false;
   try {
     for (const m of (await DB.all('meta') || [])) {
       if (m.sv === 3) continue;
-      const rec = await DB.get('books', m.id); if (!rec?.data) continue;
-      const book = await openEpub(rec.data), st = await DB.get('state', m.id);
+      if (refreshShelf.no.has(m.id)) continue;      // one that could not be brought up to date: not tried again on every visit
+      const rec = await DB.get('books', m.id).catch(() => null); if (!rec?.data) { refreshShelf.no.add(m.id); continue; }
+      let book; try { book = await openEpub(rec.data); } catch (e) { refreshShelf.no.add(m.id); continue; }
+      const st = await DB.get('state', m.id);
       if (st && st.joined !== 2) { joinState(book, st); await DB.put('state', st, m.id); }
       m.spineLen = rec.spineLen = book.spine.length; m.sv = 3; await DB.put('meta', m); await DB.put('books', rec); changed = true;
       await new Promise(r => setTimeout(r, 30));
@@ -2923,6 +2945,7 @@ async function refreshShelf() {
   } catch (e) { console.warn(e); } finally { refreshShelf.busy = false; }
   if (changed && !$('#library').hidden) showLibrary();
 }
+refreshShelf.no = new Set();
 async function openBook(id) {
   if (!window.AndroidApp) try { localStorage.setItem('pr-last', id); } catch {}      // a reload (or a tab the browser put to sleep) comes back to this book
   if (SEL.on) selEnd();
@@ -3898,7 +3921,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.03';
+const APP_VERSION = '2.04';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
