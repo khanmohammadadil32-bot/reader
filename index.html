@@ -1742,14 +1742,16 @@ function colTops(f) {      // mark the paragraphs that begin at the top of a col
   if (!set.colPRule && !rn) return; const fb = f.getBoundingClientRect(), t0 = fb.top;
   if (rn && f.firstElementChild) f.style.setProperty('--rnTop', (-parseFloat(getComputedStyle(f.firstElementChild).marginBottom) / 2).toFixed(2) + 'px');
   let n = 0, pl = null, pp = -1;
+  const cc = Math.max(1, parseInt(getComputedStyle(f).columnCount) || 1), pitch = (f.clientWidth - (cc - 1) * CL.gap) / cc + CL.gap;      // one column to the next
   for (const c of f.children) {
     const r = c.getClientRects()[0], top = !!r && r.top - t0 < 3; c.classList.toggle('ctop', top);
     c.classList.remove('nr', 'r5');
     if (!r) { delete c.dataset.rn; continue; }
     // numbers start again at I in each column (or each page); the first line in it is I. Every fifth can stand out, or be the only one.
     const page = f.classList.contains('cflow2') ? 0 : Math.floor((r.left - fb.left + CL.gap / 2) / CL.step);
-    if (rn === 'page' ? page !== pp : (pl === null || Math.abs(r.left - pl) > 4)) n = 0;
-    pl = r.left; pp = page;
+    const col = Math.floor((r.left - fb.left + CL.gap / 2) / pitch);      // by which column it is in, not by its exact left edge (a paragraph set in a little would start the count again)
+    if (rn === 'page' ? page !== pp : (pl === null || col !== pl)) n = 0;
+    pl = col; pp = page;
     if (top || c === f.firstElementChild) { delete c.dataset.rn; continue; }
     const k = ++n; if (five === 'five' && k % 5) c.classList.add('nr'); if (five === 'bold' && !(k % 5)) c.classList.add('r5');
     if (rn) c.dataset.rn = roman(k); else delete c.dataset.rn;
@@ -3960,7 +3962,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.08';
+const APP_VERSION = '2.09';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
