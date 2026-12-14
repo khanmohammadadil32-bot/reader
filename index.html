@@ -278,17 +278,20 @@ body.sline #zcard:not(.flow), body.sline #zcard:not(.flow) > * { text-indent: 0;
 body.sline #zcard.flow .sxa::before, body.sline #zcard.flow .sxz::after { content: none; }      /* Descend with the page shown fits its own page: not split there */
 /* each sentence starts one numeral's width in (the first by indent, the rest after their numeral); a sentence running on goes back to the margin */
 body.sline #page .pr { text-indent: 0; margin-block: 0 var(--pgap); counter-reset: sent 1; }
+body.sline #cols .cp { text-indent: 0; counter-reset: sent 1; }      /* and in Columns too */
 /* the break comes after a sentence's last piece, so the next one's ::before is free to carry its number, II, III…, in the indent */
-body.sline #page .pr .sx.sxz::after, body.sline #zcard .sxz::after { content: '\A'; white-space: pre; }
-body.sline #page .pr .sx.sxa { counter-increment: sent; }
-body.sline #page .pr .sx.sxa::before, body.sline #zcard .sxa::before { content: attr(data-n); display: inline-flex; justify-content: flex-end; box-sizing: border-box; width: calc(1.7em / .6); padding-right: .7em;
+body.sline #page .pr .sx.sxz::after, body.sline #zcard .sxz::after, body.sline #cols .cp .sx.sxz::after { content: '\A'; white-space: pre; }
+body.sline #page .pr .sx.sxa, body.sline #cols .cp .sx.sxa { counter-increment: sent; }
+body.sline #page .pr .sx.sxa::before, body.sline #zcard .sxa::before, body.sline #cols .cp .sx.sxa::before { content: attr(data-n); display: inline-flex; justify-content: flex-end; box-sizing: border-box; width: calc(1.7em / .6); padding-right: .7em;
   white-space: nowrap; hyphens: none; letter-spacing: 0; text-indent: 0; font-size: .6em; font-style: normal; font-weight: 500; line-height: 1; opacity: .5; vertical-align: .2em; }
 #cols { position: fixed; inset: 0; z-index: 3; overflow: hidden; background: var(--bg); color: var(--fg); }
 #cols .cflow { will-change: transform; transition: transform .28s ease; }
 #cols .cp { margin: 0 0 var(--psp, .7em); text-indent: 0; orphans: 2; widows: 2; }
 body.colPRule #cols .cp { position: relative; }      /* the line takes no room, so the columns lay out the same with or without it */
 body.colPRule #cols .cp + .cp::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--psp, .7em) / -2); border-top: 1px solid color-mix(in srgb, var(--fg) 45%, transparent); }
-body.colPRule #cols .cp.ctop::before { display: none; }
+body.colPRule #cols .cp.ctop::before, body.colPRule #cols .cp.nr::before, body.colRn #cols .cp.nr::after { display: none; }
+body.colPRule #cols .cp.r5::before { border-top: 2px solid color-mix(in srgb, var(--fg) 80%, transparent); margin-top: -.5px; }      /* every fifth line, heavier */
+body.colRn #cols .cp.r5::after { color: color-mix(in srgb, var(--fg) 90%, transparent); }
 body.colOne #cols .cp { opacity: var(--cdim, .35); transition: opacity .25s; }      /* one box at a time: the lit one bright, the rest waiting */
 body.colOne #cols .cp.clit { opacity: 1; }
 body.colRn #cols .cp { position: relative; }      /* tiny numerals sitting on the paragraph lines: they take no room */
@@ -1723,18 +1726,21 @@ var CL = null;
 function colHide() { const L = document.getElementById('cols'); if (L && !L.hidden) { L.hidden = true; document.body.classList.remove('scrolling', 'colsOn', 'colLow'); } }
 function colTops(f) {      // mark the paragraphs that begin at the top of a column: no paragraph line above those
   const rn = set.colRn === 'col' || set.colRn === 'page' ? set.colRn : '';
+  const five = set.colP5 === 'five' || set.colP5 === 'bold' ? set.colP5 : '';
   if (!set.colPRule && !rn) return; const fb = f.getBoundingClientRect(), t0 = fb.top;
   if (rn && f.firstElementChild) f.style.setProperty('--rnTop', (-parseFloat(getComputedStyle(f.firstElementChild).marginBottom) / 2).toFixed(2) + 'px');
   let n = 0, pl = null, pp = -1;
   for (const c of f.children) {
     const r = c.getClientRects()[0], top = !!r && r.top - t0 < 3; c.classList.toggle('ctop', top);
-    if (!rn || !r) { delete c.dataset.rn; continue; }
-    // numbers start again at I in each column (or each page); the first line in it is I
+    c.classList.remove('nr', 'r5');
+    if (!r) { delete c.dataset.rn; continue; }
+    // numbers start again at I in each column (or each page); the first line in it is I. Every fifth can stand out, or be the only one.
     const page = f.classList.contains('cflow2') ? 0 : Math.floor((r.left - fb.left + CL.gap / 2) / CL.step);
     if (rn === 'page' ? page !== pp : (pl === null || Math.abs(r.left - pl) > 4)) n = 0;
     pl = r.left; pp = page;
     if (top || c === f.firstElementChild) { delete c.dataset.rn; continue; }
-    c.dataset.rn = roman(++n);
+    const k = ++n; if (five === 'five' && k % 5) c.classList.add('nr'); if (five === 'bold' && !(k % 5)) c.classList.add('r5');
+    if (rn) c.dataset.rn = roman(k); else delete c.dataset.rn;
   }
 }
 function colCard() {
@@ -1746,7 +1752,7 @@ function colCard() {
   const n = Math.max(1, Math.min(MATCH.mode === 'cols' && !window.AndroidApp ? 16 : 6, +set.colN || 4)), [sT, sR, sB, sL] = safeInsets(), cv = (k, d) => +set[k] >= 0 ? +set[k] : d;
   const side = cv('colSide', 24), lo = (innerWidth > innerHeight ? 0 : sT) + cv('colTop', 24),      /* sideways, the phone's top edge is clear (the camera sits at a side): Top margin 0 means the very top */ hi = innerHeight - sB - (set.footTap ? Math.max(4, cv('colBot', 34) - set.footfs * 2.3) : cv('colBot', 34)),      /* bar hidden till a tap: its room goes to the text */ W = innerWidth - sL - sR - 2 * side, H = hi - lo, gap = cv('colGap', 22);
   document.body.classList.toggle('colLow', cv('colBot', 34) < set.footfs * 2.3);      // text down into the footer: its page and chapter words step aside
-  const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, set.colPRule, set.colLast, set.colRn, !!set.footTap, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
+  const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, set.colPRule, set.colLast, set.colRn, set.colP5, !!set.footTap, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
   const f = L.firstChild;
   L.hidden = false;      // laid out where it can be measured
   if (!CL || CL.key !== key) {
@@ -3942,7 +3948,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.05';
+const APP_VERSION = '2.06';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4276,7 +4282,7 @@ function renderSettings() {
         if (!set.colOne) set.colOne = 'page'; u.setSeg('Lights up', 'colOne', [['page', 'Whole page'], ['para', 'One box at a time']], { page: 'Each tap turns the page; all of it is lit.', para: 'Each tap lights the next paragraph, one by one; the rest of the page waits in the dim. The page turns by itself when the light reaches its end.' });
         if (set.colOne === 'para') { if (!(+set.colDimP >= 0)) set.colDimP = 35; u.setRange('The other paragraphs', 'colDimP', 5, 90, 5, v => v + '% bright'); }
         u.setRange('Pages across', 'colN', 1, 6, 1, v => String(v)); u.setRange('Side margins', 'colSide', 0, 80, 2, v => v + ' px'); u.setRange('Top margin', 'colTop', 0, 80, 2, v => v + ' px'); u.setRange('Bottom margin', 'colBot', 0, 80, 2, v => v + ' px');
-        u.setRange('Gap between columns', 'colGap', 4, 60, 2, v => v + ' px'); u.setTog('Lines between columns', 'colRule', 'A thin ruled line down the middle of each gap, as in a newspaper.'); if (!set.colLast) set.colLast = 'top'; u.setSeg('A chapter\'s last page', 'colLast', [['top', 'Even, at top'], ['middle', 'Even, centred'], ['fill', 'Filled down']], { top: 'Fewer, wider columns of even length, sitting at the top.', middle: 'Fewer, wider columns of even length, with the space left over shared above and below.', fill: 'Fewer, wider columns, each filled from top to bottom like the other pages, using only as many as the text needs.' }); u.setTog('Lines between paragraphs', 'colPRule', 'A thin ruled line across the column between one paragraph and the next.'); if (!set.colRn) set.colRn = 'off'; u.setSeg('Numerals on those lines', 'colRn', [['off', 'Off'], ['col', 'Each column'], ['page', 'Each page']], { off: 'No numerals.', col: 'Tiny I, II, III… sitting on each line between paragraphs, starting again at I in every column. They take no room.', page: 'Tiny I, II, III… sitting on each line between paragraphs, starting again at I on every page. They take no room.' }); }
+        u.setRange('Gap between columns', 'colGap', 4, 60, 2, v => v + ' px'); u.setTog('Lines between columns', 'colRule', 'A thin ruled line down the middle of each gap, as in a newspaper.'); if (!set.colLast) set.colLast = 'top'; u.setSeg('A chapter\'s last page', 'colLast', [['top', 'Even, at top'], ['middle', 'Even, centred'], ['fill', 'Filled down']], { top: 'Fewer, wider columns of even length, sitting at the top.', middle: 'Fewer, wider columns of even length, with the space left over shared above and below.', fill: 'Fewer, wider columns, each filled from top to bottom like the other pages, using only as many as the text needs.' }); u.setTog('Lines between paragraphs', 'colPRule', 'A thin ruled line across the column between one paragraph and the next.'); if (!set.colP5) set.colP5 = 'all'; u.setSeg('Which lines', 'colP5', [['all', 'Every paragraph'], ['five', 'Every fifth'], ['bold', 'Fifth darker']], { all: 'A line between every two paragraphs.', five: 'A line only after every fifth paragraph of the column (or page), so they come in fives.', bold: 'A line between every two paragraphs, every fifth one heavier and brighter.' }); if (!set.colRn) set.colRn = 'off'; u.setSeg('Numerals on those lines', 'colRn', [['off', 'Off'], ['col', 'Each column'], ['page', 'Each page']], { off: 'No numerals.', col: 'Tiny I, II, III… sitting on each line between paragraphs, starting again at I in every column. They take no room.', page: 'Tiny I, II, III… sitting on each line between paragraphs, starting again at I on every page. They take no room.' }); }
       if (set.drPlace === 'skein') { if (!(+set.drSPos >= 0)) set.drSPos = 50; if (!set.drKgs) set.drKgs = 3; if (!set.drKlook) set.drKlook = 'plain'; if (!set.drKjoin) set.drKjoin = 'thread'; u.setRange('Paragraphs in a box', 'drKgs', 1, 8, 1, v => String(v)); if (!set.drKpp) set.drKpp = 4; u.setRange('Boxes per page', 'drKpp', 2, 12, 1, v => String(v)); u.setSeg('Box numbers', 'drKtag', [['both', '4.I'], ['page', '4'], ['num', 'I'], ['none', 'None']], { both: 'Above each box: the page it is on and its number on that page.', page: 'Above each box: only the page it is on.', num: 'Above each box: only its number on the page.', none: 'No numbers above the boxes; the page lines still mark where pages begin.' }); if ((set.drKtag || 'both') !== 'none') u.setSeg('Their look', 'drKtagS', [['bold', 'Bold'], ['quiet', 'Quiet']], { bold: 'As they were: large, easy to find.', quiet: 'Small and light, like the page line between pages.' }); u.setSeg('Box', 'drKlook', [['plain', 'One shade'], ['bands', 'Darkening down'], ['black', 'Black']], { plain: 'Each box one shade, a hairline between its paragraphs.', bands: 'Each paragraph a little darker than the one above it.', black: 'Boxes as black as the page around them: only the hairlines, the threads and the light tell them apart.' }); if (!(+set.drKlit >= 0)) set.drKlit = 72; u.setRange('Boxes either side', 'drKlit', 10, 100, 2, v => v + '% bright'); if (!(+set.drKfar >= 0)) set.drKfar = 42; u.setRange('Far boxes fade to', 'drKfar', 0, 42, 2, v => +v === 0 ? 'Black' : +v > 40 ? 'Off' : v + '% bright'); u.note('Boxes more than one away dim further with each box, down to this. At Black the far ones vanish into the dark. Off: the gentle fade as before.'); if (set.drKzoom === undefined) set.drKzoom = true; u.setTog('Boxes grow near the lens', 'drKzoom', 'Off: every box at the same size, like the page, and only the light falls away from the box in the lens.'); u.setSeg('Between boxes', 'drKjoin', [['thread', 'Thread'], ['none', 'Gap']], { thread: 'A fine thread down each side from one box to the next.', none: 'Just a gap.' }); u.setRange('Lens position', 'drSPos', 0, 100, 5, v => +v === 0 ? 'Top' : +v === 100 ? 'Bottom' : +v === 50 ? 'Middle' : v + '%'); }
       if (set.drPlace === 'scroll') { if (!(+set.drSPos >= 0)) set.drSPos = 50; u.setTog('Paragraph cards', 'drSCards', 'Each group of paragraphs scrolls past on its own card, shaded as in group mode (group size and shades from there); cards swell toward the lens and fade as they rise away.'); u.setRange((set.drSMode || 'ruler') === 'ruler' ? 'Ruler position' : 'Lens position', 'drSPos', 0, 100, 5, v => +v === 0 ? 'Top' : +v === 100 ? 'Bottom' : +v === 50 ? 'Middle' : v + '%'); u.note('0% keeps it at the top of the screen, 100% at the bottom; around 75% leaves a few lines below to see what is coming.'); }
       if (set.drPlace === 'dynamic') u.setTog('Vary left and right too', 'drX', 'Each sentence also starts somewhere new across the screen, in a column of its own width. Needs a wide screen: on an upright phone there is no room to move.');
