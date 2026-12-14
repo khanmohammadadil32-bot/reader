@@ -599,7 +599,7 @@ const QS = new URLSearchParams(location.search), FRAMED = QS.get('framed') || ''
 /* the layout this placement wants on a computer: Columns laid out in the page itself, Scroll and Skein as phone-width
    columns side by side (each column a phone-sized window, the ones after the first continuing the text), the rest one
    phone-sized window */
-const matchLayout = st => !MATCH.mode || MATCH.mode === 'off' ? '' : MATCH.mode !== 'cols' ? 'single' : st.dark && st.drPlace === 'columns' ? 'page' : st.dark && (st.drPlace === 'scroll' || st.drPlace === 'skein') ? 'multi' : 'single';
+const matchLayout = st => !MATCH.mode || MATCH.mode === 'off' ? '' : MATCH.mode !== 'cols' ? 'single' : st.dark && st.drPlace === 'columns' ? 'fill' : st.dark && (st.drPlace === 'scroll' || st.drPlace === 'skein') ? 'multi' : 'single';
 if (FRAMED) {      // inside a phone-sized window: no scroll bars (the phone shows none either)
   const st = document.createElement('style'); st.textContent = 'html,body{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}#panel .pane,.sheetl,#nText{scrollbar-width:thin!important;scrollbar-color:#7a6a4f transparent}' + (FOLLOW ? '#foot,#sentCount,#chapNav,#progress,#noteBtn,#panel,#toast{display:none!important}' : ''); document.head.append(st);      /* the columns after the first: text only, one menu (the first column's) for all */
 }
@@ -608,7 +608,7 @@ if (FOLLOW) {      // a following column: shows, never saves
   for (const m of ['put', 'add', 'delete', 'clear']) IDBObjectStore.prototype[m] = function () { return this.count(); };
 }
 { let want = ''; try { want = matchLayout(JSON.parse(localStorage.getItem('pr-settings') || '{}')); } catch {}
-  if (!window.AndroidApp && !FRAMED && window.top === window && MATCH.w && MATCH.h && (want === 'single' || want === 'multi')) {
+  if (!window.AndroidApp && !FRAMED && window.top === window && MATCH.w && MATCH.h && (want === 'single' || want === 'multi' || want === 'fill')) {
     const n = want === 'multi' ? Math.max(1, Math.min(6, +MATCH.n || 3)) : 1, G = 14;
     document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;border:0;transform-origin:0 0;background:#000}iframe.f{pointer-events:none}</style></head><body></body>';
     const fr = [];
@@ -618,6 +618,10 @@ if (FOLLOW) {      // a following column: shows, never saves
       const W = innerWidth, H = innerHeight;
       fr.forEach((f, i) => { f.style.display = lib && i ? 'none' : ''; });
       if (lib) { const f = fr[0]; f.width = W; f.height = H; f.style.left = '0'; f.style.top = '0'; f.style.transform = 'none'; return; }
+      if (want === 'fill') {      // Columns: the phone's screen made bigger to fill this one, a little more room on the long side if the shapes differ (the same columns, lines and sizes as on the phone)
+        const [pw, ph] = (W >= H) === (MATCH.w >= MATCH.h) ? [MATCH.w, MATCH.h] : [MATCH.h, MATCH.w];      // the phone turned the way this screen is
+        const k = Math.min(W / pw, H / ph), f = fr[0]; f.width = Math.round(W / k); f.height = Math.round(H / k);
+        f.style.left = '0'; f.style.top = '0'; f.style.transform = `scale(${k})`; return; }
       if (n === 1) { const k = MATCH.mode === 'scale' ? Math.min(W / MATCH.w, H / MATCH.h) : Math.min(1, W / MATCH.w, H / MATCH.h), f = fr[0];
         f.width = MATCH.w; f.height = MATCH.h; f.style.left = ((W - MATCH.w * k) / 2) + 'px'; f.style.top = ((H - MATCH.h * k) / 2) + 'px'; f.style.transform = `scale(${k})`; return; }
       const k = (W - (n - 1) * G) / (n * MATCH.w), h = Math.round(H / k);      // columns the phone's width, the screen's height
@@ -3956,7 +3960,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.07';
+const APP_VERSION = '2.08';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
