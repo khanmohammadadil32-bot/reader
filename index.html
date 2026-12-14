@@ -613,19 +613,27 @@ if (FOLLOW) {      // a following column: shows, never saves
     document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;border:0;transform-origin:0 0;background:#000}iframe.f{pointer-events:none}</style></head><body></body>';
     const fr = [];
     for (let k = 0; k < n; k++) { const f = document.createElement('iframe'), u = new URL(location.href); u.searchParams.set('framed', want); if (k) { u.searchParams.set('follow', k); f.className = 'f'; f.tabIndex = -1; } f.setAttribute('scrolling', 'no'); f.src = u.toString(); document.body.append(f); fr.push(f); }
+    let lib = false;      // the library (not a book): one ordinary full-window page, no phone-sized windows
     const fit = () => {
       const W = innerWidth, H = innerHeight;
+      fr.forEach((f, i) => { f.style.display = lib && i ? 'none' : ''; });
+      if (lib) { const f = fr[0]; f.width = W; f.height = H; f.style.left = '0'; f.style.top = '0'; f.style.transform = 'none'; return; }
       if (n === 1) { const k = MATCH.mode === 'scale' ? Math.min(W / MATCH.w, H / MATCH.h) : Math.min(1, W / MATCH.w, H / MATCH.h), f = fr[0];
         f.width = MATCH.w; f.height = MATCH.h; f.style.left = ((W - MATCH.w * k) / 2) + 'px'; f.style.top = ((H - MATCH.h * k) / 2) + 'px'; f.style.transform = `scale(${k})`; return; }
       const k = (W - (n - 1) * G) / (n * MATCH.w), h = Math.round(H / k);      // columns the phone's width, the screen's height
       fr.forEach((f, i) => { f.width = MATCH.w; f.height = h; f.style.left = (i * (MATCH.w * k + G)) + 'px'; f.style.top = '0'; f.style.transform = `scale(${k})`; });
     };
     fit(); addEventListener('resize', fit); fr[0].addEventListener('load', () => fr[0].contentWindow.focus());
-    addEventListener('message', e => { if (e.data?.pr === 'need') { fr[0]?.contentWindow?.postMessage({ pr: 'need' }, '*'); return; } if (e.source === fr[0]?.contentWindow && e.data?.pr === 'pos') fr.slice(1).forEach((f, i) => f.contentWindow?.postMessage({ ...e.data, k: i + 1 }, '*')); });
+    addEventListener('message', e => { if (e.source === fr[0]?.contentWindow && e.data?.pr === 'view') { if (lib !== !!e.data.lib) { lib = !!e.data.lib; fit(); if (!lib) setTimeout(() => fr[0]?.contentWindow?.postMessage({ pr: 'need' }, '*'), 300); } return; } if (e.data?.pr === 'need') { fr[0]?.contentWindow?.postMessage({ pr: 'need' }, '*'); return; } if (e.source === fr[0]?.contentWindow && e.data?.pr === 'pos') fr.slice(1).forEach((f, i) => f.contentWindow?.postMessage({ ...e.data, k: i + 1 }, '*')); });
     addEventListener('keydown', e => { try { fr[0].contentWindow.focus(); fr[0].contentDocument.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, bubbles: true })); e.preventDefault(); } catch {} });
     throw new Error('Paragraph Reader is shown in phone-sized windows');
   } }
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+if (FRAMED && !FOLLOW && window.parent !== window) addEventListener('DOMContentLoaded', () => {      // tell the holding page whether a book or the library is showing
+  const L = $('#library'); if (!L) return; let was = null;
+  const tell = () => { const lib = !L.hidden; if (lib !== was) { was = lib; window.parent.postMessage({ pr: 'view', lib }, '*'); } };
+  new MutationObserver(tell).observe(L, { attributes: true, attributeFilter: ['hidden'] }); tell();
+});
 
 /* ================= ZIP ================= */
 async function openZip(buf) {
@@ -3948,7 +3956,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.06';
+const APP_VERSION = '2.07';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
