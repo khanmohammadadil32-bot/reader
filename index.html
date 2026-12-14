@@ -633,6 +633,11 @@ if (FOLLOW) {      // a following column: shows, never saves
     throw new Error('Paragraph Reader is shown in phone-sized windows');
   } }
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+if (FRAMED && !FOLLOW) addEventListener('keydown', e => {      // keys passed on from the holding page (laptop): they don't scroll by themselves, so the library is scrolled here
+  if (e.isTrusted || !$('#library') || $('#library').hidden || !$('#panel')?.hidden) return;
+  const se = document.scrollingElement, h = innerHeight, d = { ArrowDown: 60, ArrowUp: -60, PageDown: h * .85, PageUp: -h * .85, ' ': e.shiftKey ? -h * .85 : h * .85 }[e.key];
+  if (d) se.scrollBy({ top: d, behavior: 'smooth' }); else if (e.key === 'Home') se.scrollTo({ top: 0, behavior: 'smooth' }); else if (e.key === 'End') se.scrollTo({ top: se.scrollHeight, behavior: 'smooth' });
+});
 if (FRAMED && !FOLLOW && window.parent !== window) addEventListener('DOMContentLoaded', () => {      // tell the holding page whether a book or the library is showing
   const L = $('#library'); if (!L) return; let was = null;
   const tell = () => { const lib = !L.hidden; if (lib !== was) { was = lib; window.parent.postMessage({ pr: 'view', lib }, '*'); } };
@@ -2865,7 +2870,7 @@ function groupCard(gid, g, members) {
   const p = document.createElement('div'); p.className = 'p'; p.textContent = `${members.length} books`;
   card.append(cov, t, p);
   const open = () => { LIB.group = gid; showLibrary(); };
-  selectable(card, members, open); card.onkeydown = e => { if (e.key === 'Enter') open(); };
+  selectable(card, members.filter(b => !b.cloud), open); card.onkeydown = e => { if (e.key === 'Enter') open(); };
   return card;
 }
 
@@ -2886,7 +2891,7 @@ async function showLibrary() {
   const op = OPENED.get(), exV = showLibrary.v === 'extracts', all = (await DB.all('meta') || []).filter(b => !!b.ex === exV).map(b => ({ ...b, opened: op[b.id] || b.opened })).sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
   const groups = await getGroups();
   for (const b of all) if (b.group && !groups[b.group]) delete b.group;       // a group that's gone: its books stand alone
-  if (LIB.group && !all.some(b => b.group === LIB.group)) LIB.group = null;
+  if (LIB.group && !groups[LIB.group]) LIB.group = null;
   const el = $('#books'); el.textContent = '';
   if (all.some(b => b.sv !== 3)) setTimeout(refreshShelf, 400);
   $('#drop').hidden = all.length > 0 || exV; $('#exEmpty').hidden = !(exV && !all.length); $('#recent').hidden = $('#shelfHead').hidden = true;
@@ -2896,6 +2901,8 @@ async function showLibrary() {
   const keep = b => (!q || `${b.title} ${b.author || ''}`.toLowerCase().includes(q)) && (LIBV.filter === 'all' || pr(b).k === LIBV.filter);
   const cmp = { recent: (a, b) => (b.opened || b.added) - (a.opened || a.added), title: (a, b) => natural(a.title, b.title), added: (a, b) => (b.added || 0) - (a.added || 0),
     author: (a, b) => natural(a.author || '~', b.author || '~') || natural(a.title, b.title), progress: (a, b) => pr(b).at - pr(a).at }[LIBV.sort] || (() => 0);
+  const here0 = new Set(all.map(b => b.id)), cloudOnly = !CLOUD.idx || LIBV.filter !== 'all' ? [] : Object.entries(CLOUD.idx.books).filter(([id, b]) => !here0.has(id) && !!b.ex === exV && (!q || `${b.title} ${b.author}`.toLowerCase().includes(q)))
+    .map(([id, b]) => ({ id, title: b.title, author: b.author || '', group: groups[CLOUD.idx.shelf?.mem?.[id]?.g] ? CLOUD.idx.shelf.mem[id].g : '', cloud: true }));      // online, not on this device: in their groups too
   const scope = LIB.group ? all.filter(b => b.group === LIB.group) : all;
   const counts = { all: 0, reading: 0, unread: 0, done: 0 };
   for (const b of scope) if (!q || `${b.title} ${b.author || ''}`.toLowerCase().includes(q)) { counts.all++; counts[pr(b).k]++; }
@@ -2905,7 +2912,8 @@ async function showLibrary() {
     // inside a group: its books in volume order (or the chosen sort)
     const g = groups[LIB.group], members = scope.filter(keep).sort(LIBV.sort === 'recent' ? (a, b) => natural(a.title, b.title) : cmp);
     head.hidden = false; $('#groupName').textContent = g.name; $('#groupCount').textContent = `${scope.length} books`;
-    members.forEach(b => el.append(bookCard(b, st.get(b.id)))); empty();
+    members.forEach(b => el.append(bookCard(b, st.get(b.id))));
+    cloudOnly.filter(b => b.group === LIB.group).sort((a, b) => natural(a.title, b.title)).forEach(b => el.append(cloudCard(b))); $('#groupCount').textContent = `${scope.length + cloudOnly.filter(b => b.group === LIB.group).length} books`; empty();
     return;
   }
   head.hidden = true;
@@ -2928,25 +2936,27 @@ async function showLibrary() {
   for (const b of shown) {
     if (b.group && !q && LIBV.filter === 'all') {
       if (seen.has(b.group)) continue; seen.add(b.group);
-      el.append(groupCard(b.group, groups[b.group], all.filter(x => x.group === b.group).sort((a, c) => natural(a.title, c.title))));
+      el.append(groupCard(b.group, groups[b.group], [...all.filter(x => x.group === b.group), ...cloudOnly.filter(x => x.group === b.group)].sort((a, c) => natural(a.title, c.title))));
     } else el.append(bookCard(b, st.get(b.id)));
   }
+  if (!q) for (const b of cloudOnly) if (b.group && !seen.has(b.group)) { seen.add(b.group); el.append(groupCard(b.group, groups[b.group], cloudOnly.filter(x => x.group === b.group).sort((a, c) => natural(a.title, c.title)))); }
   if (CLOUD.idx && LIBV.filter === 'all') {      // online, not on this device yet: faded, a tap brings it down
     const here = new Set(((await DB.all('meta')) || []).map(m => m.id));
-    for (const [id, b] of Object.entries(CLOUD.idx.books)) if (!here.has(id) && !!b.ex === exV && (!q || `${b.title} ${b.author}`.toLowerCase().includes(q))) {
-      const card = document.createElement('div'); card.className = 'book cloud'; card.tabIndex = 0;
-      card.innerHTML = '<div class="cover"><span></span><b>☁</b></div><div class="bar"></div><div class="t"></div><div class="a"></div><div class="p">Online · tap to download</div>';
-      card.querySelector('.cover span').textContent = b.title; card.querySelector('.t').textContent = b.title; card.querySelector('.a').textContent = b.author || '';
-      card.onclick = () => cloudOpen(id, CLOUD.idx.read[id]); el.append(card); $('#drop').hidden = true;
-    }
+    for (const b of cloudOnly) if (!here.has(b.id) && (!b.group || q)) { el.append(cloudCard(b)); $('#drop').hidden = true; }
   }
   empty(); cloudBanner();
+}
+function cloudCard(b) {      // a book online, not on this device: faded, a tap brings it down
+  const card = document.createElement('div'); card.className = 'book cloud'; card.tabIndex = 0;
+  card.innerHTML = '<div class="cover"><span></span><b>☁</b></div><div class="bar"></div><div class="t"></div><div class="a"></div><div class="p">Online · tap to download</div>';
+  card.querySelector('.cover span').textContent = b.title; card.querySelector('.t').textContent = b.title; card.querySelector('.a').textContent = b.author || '';
+  card.onclick = () => cloudOpen(b.id, CLOUD.idx.read[b.id]); return card;
 }
 $('#groupBack').onclick = () => { LIB.group = null; showLibrary(); };
 $('#groupRename').onclick = async () => {
   const groups = await getGroups(), g = groups[LIB.group]; if (!g) return;
   const name = await ask('Rename this group', 'Rename', g.name); if (!name || !name.trim()) return;
-  g.name = name.trim(); await putGroups(groups); showLibrary();
+  g.name = name.trim(); g.t = Date.now(); await putGroups(groups); showLibrary();
 };
 $('#groupUngroup').onclick = async () => {
   const groups = await getGroups(), g = groups[LIB.group]; if (!g) return;
@@ -3962,7 +3972,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.10';
+const APP_VERSION = '2.11';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4439,6 +4449,7 @@ async function cloudCommit(files, msg) {
   const cm = await cgh('/git/commits', { method: 'POST', body: JSON.stringify({ message: msg, tree: t.sha, parents: [head] }) });
   await cgh('/git/refs/heads/' + br, { method: 'PATCH', body: JSON.stringify({ sha: cm.sha }) });
 }
+const SHSEEN = { get: () => { try { return JSON.parse(localStorage.getItem('pr-shelf-seen') || '{}'); } catch { return {}; } }, put: v => { try { localStorage.setItem('pr-shelf-seen', JSON.stringify(v)); } catch {} } };      // each book's group as last synced
 const emptyIdx = () => ({ v: 1, books: {}, read: {}, notes: {}, stars: {}, opened: {} });
 async function cloudFetchIdx() { const raw = await cget('i.bin'); const x = raw ? JSON.parse(new TextDecoder().decode(await dec(raw))) : emptyIdx(); for (const k of ['books', 'read', 'notes', 'stars', 'opened', 'devices']) x[k] ||= {}; CLOUD.idx = x; CLOUD.at = Date.now(); return x; }
 /* what this device has that is newer than the index */
@@ -4457,6 +4468,14 @@ async function cloudLocal(x) {
     const me = x.devices[dev] || {}, land = innerWidth > innerHeight, sw = Math.max(screen.width, screen.height), sh = Math.min(screen.width, screen.height), big = Math.max(innerWidth, innerHeight) >= sw * .85;
     const prof = { ...me, land: land && big ? [innerWidth, innerHeight] : (me.land && me.land[0] >= sw * .85 ? me.land : [sw, sh]), port: !land && big ? [innerWidth, innerHeight] : (me.port || [sh, sw]), live: devPart(set), modes: Object.fromEntries((set.presets || []).map(p => [p.id, devPart(p.s)])) };
     if (JSON.stringify(prof) !== JSON.stringify(me)) { x.devices[dev] = { ...prof, t: Date.now() }; changed = true; }
+  }
+  { // the library's groups travel: each group's name, and which group each book is in (a change on either device wins over what it last saw)
+    const sh = x.shelf ||= { groups: {}, mem: {} }, seen = SHSEEN.get(), lg = await getGroups(); let sc = false;
+    for (const [gid, g] of Object.entries(lg)) { const t = g.t || g.created || 1, rg = sh.groups[gid]; if (!rg || t > (rg.t || 0)) { sh.groups[gid] = { ...g, t }; changed = true; } }
+    for (const m of metas) { const l = m.group && lg[m.group] ? m.group : '', sv = seen[m.id], e = sh.mem[m.id];
+      if ((sv === undefined ? !!l : l !== sv) && (!e || e.g !== l)) { sh.mem[m.id] = { g: l, t: Date.now() }; changed = true; }
+      if (seen[m.id] !== l) { seen[m.id] = l; sc = true; } }
+    if (sc) SHSEEN.put(seen);
   }
   const g = await DB.get('state', 'general-notes').catch(() => null), gn = x.notes['general-notes'];
   if (g?.at && (!gn || g.at > gn.at)) { x.notes['general-notes'] = { html: g.html || '', text: g.text || '', at: g.at }; changed = true; }
@@ -4481,6 +4500,16 @@ async function cloudApply(x) {
     if (cp) { const keep = { levels: set.levels, level: set.level, presets: set.presets, cur: set.cur }, live = withDev(stripDev(cp.s), dev); for (const k of Object.keys(set)) delete set[k]; Object.assign(set, live, keep); }
     localStorage.setItem('pr-settings', JSON.stringify(set)); localStorage.setItem('pr-modes', JSON.stringify(modesOut())); localStorage.setItem('pr-modes-t', String(mt ? x.modes.t : Math.max(x.modes.t, Date.now())));
     applySettings(); if (R) { paginate(); if (R.lit >= 0) light(R.lit, { restore: true }); } if (!$('#panel').hidden) try { changed('all'); } catch {}
+  } catch (e) { console.warn(e); }
+  if (x.shelf) try {      // groups made or changed on another device
+    const lg = await getGroups(); let gc = false;
+    for (const [gid, rg] of Object.entries(x.shelf.groups || {})) { const l = lg[gid]; if (!l || (rg.t || 0) > (l.t || l.created || 0)) { lg[gid] = rg; gc = true; } }
+    if (gc) await putGroups(lg);
+    const seen = SHSEEN.get(); let sc = false;
+    for (const m of (await DB.all('meta')) || []) { const e = x.shelf.mem?.[m.id]; if (!e) continue; const l = m.group || '', sv = seen[m.id];
+      if (l !== e.g && (sv === undefined ? !l : l === sv)) { if (e.g) m.group = e.g; else delete m.group; await DB.put('meta', m); }
+      if (seen[m.id] !== e.g && (l === e.g || sv === undefined ? !l : l === sv)) { seen[m.id] = e.g; sc = true; } }
+    if (sc) SHSEEN.put(seen);
   } catch (e) { console.warn(e); }
   { const op = OPENED.get(); let ch = false; for (const [id, t] of Object.entries(x.opened || {})) if (t > (op[id] || 0)) { op[id] = t; ch = true; } if (ch) try { localStorage['pr-opened'] = JSON.stringify(op); } catch {} }
   for (const [id, n] of Object.entries(x.notes)) {
