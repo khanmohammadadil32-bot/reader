@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Paragraph Reader</title>
+<title>Reader</title>
 <meta name="theme-color" content="#f6f5f1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -610,7 +610,7 @@ if (FOLLOW) {      // a following column: shows, never saves
 { let want = ''; try { want = matchLayout(JSON.parse(localStorage.getItem('pr-settings') || '{}')); } catch {}
   if (!window.AndroidApp && !FRAMED && window.top === window && MATCH.w && MATCH.h && (want === 'single' || want === 'multi' || want === 'fill')) {
     const n = want === 'multi' ? Math.max(1, Math.min(6, +MATCH.n || 3)) : 1, G = 14;
-    document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paragraph Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;border:0;transform-origin:0 0;background:#000}iframe.f{pointer-events:none}</style></head><body></body>';
+    document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reader</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;border:0;transform-origin:0 0;background:#000}iframe.f{pointer-events:none}</style></head><body></body>';
     const fr = [];
     for (let k = 0; k < n; k++) { const f = document.createElement('iframe'), u = new URL(location.href); u.searchParams.set('framed', want); if (k) { u.searchParams.set('follow', k); f.className = 'f'; f.tabIndex = -1; } f.setAttribute('scrolling', 'no'); f.src = u.toString(); document.body.append(f); fr.push(f); }
     let lib = false;      // the library (not a book): one ordinary full-window page, no phone-sized windows
@@ -3003,7 +3003,7 @@ async function openBook(id) {
   let sheet = $('#bookCss'); if (!sheet) { sheet = document.createElement('style'); sheet.id = 'bookCss'; document.head.append(sheet); }
   sheet.textContent = book.bookCss;
   $('#library').hidden = true; $('#reader').hidden = false;
-  document.title = book.title;
+  document.title = 'Reader';      // the tab keeps one name, whatever book is open
   await loadChapter(Math.min(st.spine, book.spine.length - 1), { para: st.para, keep: true });
   syncVolKeys();
   if (W().on) tagWholeBook();
@@ -3962,7 +3962,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.09';
+const APP_VERSION = '2.10';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
