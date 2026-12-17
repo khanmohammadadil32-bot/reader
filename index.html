@@ -3972,7 +3972,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.12';
+const APP_VERSION = '2.13';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4883,7 +4883,7 @@ const FRAME_OPTS = () => {
     { id: 'per', label: 'Sentences per tap', obj: st, key: 'per', vals: PER_CHOICES, dir: 'max', fmt: v => String(v) },
     { id: 'zoom', label: 'Sentence size', obj: set, key: 'zoom', vals: rng(.5, 2.5, .02), dir: 'max', fmt: v => v.toFixed(2) + '×' },
     { id: 'trace', label: 'Faint words either side', obj: st, key: 'trace', vals: rng(0, 6, 1), dir: 'max', fmt: v => String(v) },
-    { id: 'fs', label: 'Text size', obj: set, key: 'fs', vals: rng(4, 30, 1), dir: 'max', fmt: v => v + ' px', css: true },
+    { id: 'fs', label: 'Text size', obj: set, key: 'fs', vals: rng(1, 40, 1), step: [.5, .1], dir: 'max', fmt: v => (+(+v).toFixed(1)) + ' px', css: true },      // any size to a tenth of a pixel
     { id: 'lh', label: 'Line spacing', obj: set, key: 'lh', vals: rng(1.2, 2.2, .05), dir: 'max', fmt: v => v.toFixed(2), css: true },
     ...(cols === 1 ? [{ id: 'measure', label: 'Line length', obj: set, key: 'measure', vals: rng(18, 160, 1), dir: 'min', fmt: v => v + ' em', css: true }] : []),
     { id: 'gap', label: 'Space between sentences', obj: st, key: 'gap', vals: rng(0, 2, .05), dir: 'max', fmt: v => v ? '+' + v.toFixed(2) + ' em' : 'normal', deco: true },
@@ -5041,7 +5041,7 @@ function renderFrame() {
   const [u] = UI($('#pane-frame'), renderFrame), st = S_(), flow = R && flowMode(), pageM = R && set.dark && sentOnly() && set.drPlace === 'page';
   const w = u.add(u.E('div', 'uok')); w.id = 'frameWarn';
   const lim = id => { const e = u.add(u.E('div', 'ulim')); e.id = 'lim-' + id; };
-  const num = (o, after) => { u.slider(o.label, o.vals[0], o.vals[o.vals.length - 1], +(o.vals[1] - o.vals[0]).toFixed(4), o.obj[o.key], o.fmt,
+  const num = (o, after) => { u.slider(o.label, o.vals[0], o.vals[o.vals.length - 1], o.step || +(o.vals[1] - o.vals[0]).toFixed(4), o.obj[o.key], o.fmt,
       v => { o.obj[o.key] = v; FBC = null; if (o.css) applySettings(); if (o.deco) decoCss(); saveSet(); liveRedraw(); },
       v => { after && after(v); changed(o.key); }); lim(o.id); };
   const O = Object.fromEntries(FRAME_OPTS().map(o => [o.id, o]));
