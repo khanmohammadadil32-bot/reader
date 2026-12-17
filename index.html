@@ -1771,7 +1771,7 @@ function colCard() {
   const n = Math.max(1, Math.min(MATCH.mode === 'cols' && !window.AndroidApp ? 16 : 6, +set.colN || 4)), [sT, sR, sB, sL] = safeInsets(), cv = (k, d) => +set[k] >= 0 ? +set[k] : d;
   const side = cv('colSide', 24), lo = (innerWidth > innerHeight ? 0 : sT) + cv('colTop', 24),      /* sideways, the phone's top edge is clear (the camera sits at a side): Top margin 0 means the very top */ hi = innerHeight - sB - (set.footTap ? Math.max(4, cv('colBot', 34) - set.footfs * 2.3) : cv('colBot', 34)),      /* bar hidden till a tap: its room goes to the text */ W = innerWidth - sL - sR - 2 * side, H = hi - lo, gap = cv('colGap', 22);
   document.body.classList.toggle('colLow', cv('colBot', 34) < set.footfs * 2.3);      // text down into the footer: its page and chapter words step aside
-  const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, set.colPRule, set.colLast, set.colRn, set.colP5, !!set.footTap, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
+  const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, set.colPRule, set.colLast, set.colRn, set.colP5, !!set.footTap, set.colGrow, set.colGrowMax, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
   const f = L.firstChild;
   L.hidden = false;      // laid out where it can be measured
   if (!CL || CL.key !== key) {
@@ -1779,7 +1779,15 @@ function colCard() {
     R.paras.forEach((q, i) => { const c = q.cloneNode(true); c.className = 'cp'; c.removeAttribute('id'); c.removeAttribute('style'); c.dataset.i = i;
       c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); c.querySelectorAll('.scur,.sdone,.snext,.w').forEach(e => e.classList.remove('scur', 'sdone', 'snext')); f.append(c); });
     f.style.cssText = `position:absolute;left:${(sL + side).toFixed(0)}px;top:${lo}px;width:${W.toFixed(0)}px;height:${H}px;column-count:${n};column-gap:${gap.toFixed(0)}px;column-fill:auto;${set.colRule ? 'column-rule:1px solid color-mix(in srgb, var(--fg) 45%, transparent);' : ''}font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight}`;
-    CL = { key, step: W + gap, k: -1 };
+    CL = { key, step: W + gap, k: -1, grow: 1 };
+    if (set.colGrow) {      // the set size is the smallest: where the chapter leaves room on its last page, the text grows to fill it, never onto another page
+      const fz = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || fz * 1.4, top = Math.max(1, Math.min(2.5, (+set.colGrowMax || 150) / 100));
+      const far = () => { const rg = document.createRange(); rg.selectNodeContents(f); const fl = f.getBoundingClientRect().left; let m = 0; for (const r of rg.getClientRects()) if (r.width > 0 && r.right - fl > m) m = r.right - fl; return m; };
+      const size = k => { f.style.fontSize = (fz * k).toFixed(2) + 'px'; f.style.lineHeight = (lh * k).toFixed(2) + 'px'; };
+      f.style.transform = 'none'; const pages = Math.max(1, Math.ceil((far() + gap * .5) / (W + gap) - 1e-6)), room = pages * (W + gap) - gap * .5;
+      let a = 1, b = top; size(b); if (far() <= room) a = b; else for (let i = 0; i < 7; i++) { const m = (a + b) / 2; size(m); if (far() <= room) a = m; else b = m; }
+      size(a); CL.grow = a;
+    }
     const last = f.lastElementChild; CL.screens = Math.max(1, Math.ceil(((last ? last.offsetLeft + last.offsetWidth : W) + 1) / CL.step - 1e-6));
     CL.starts = [...f.children].map(c => Math.floor(c.offsetLeft / CL.step));
     // how many columns the last screen fills: fewer than all of them, and that screen is laid out again in just that many
@@ -3972,7 +3980,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.13';
+const APP_VERSION = '2.14';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4305,6 +4313,8 @@ function renderSettings() {
       if (set.drPlace === 'scroll') { u.seg('Lighting', [['ruler', 'Reading ruler'], ['sets', 'Sentence sets']], set.drSMode || 'ruler', v => { set.drSMode = v; changed('drSMode'); }, (set.drSMode || 'ruler') === 'ruler' ? 'A band of whole lines is lit, like a ruler laid on the page; it moves a line at a time and rests on whole lines. Taps move it a ruler’s height.' : 'The reading point sweeps along each line word by word and rests at the end of a set of sentences.'); if ((set.drSMode || 'ruler') === 'ruler') { if (!(+set.drSLines >= 1)) set.drSLines = 3; } if ((set.drSMode || 'ruler') === 'ruler') u.setRange('Lines in the ruler', 'drSLines', 1, 8, 1, v => String(v)); if ((set.drSMode || 'ruler') === 'ruler') { u.seg('A tap moves', [['over', 'Past the next line'], ['ruler', 'A ruler’s height']], set.drSTap || 'over', v => { set.drSTap = v; changed('drSTap'); }, (set.drSTap || 'over') === 'over' ? 'The grey line just below the ruler ends just above it, in the same grey: the text steps through a mirror. That line is read in grey, not lit.' : 'The lines just below the ruler become its first lines.'); } }
       if (set.drPlace === 'columns') { if (!set.colN) set.colN = 4; for (const [k, d] of [['colSide', 24], ['colTop', 24], ['colBot', 34], ['colGap', 22]]) if (!(+set[k] >= 0)) set[k] = d;
         if (!set.colOne) set.colOne = 'page'; u.setSeg('Lights up', 'colOne', [['page', 'Whole page'], ['para', 'One box at a time']], { page: 'Each tap turns the page; all of it is lit.', para: 'Each tap lights the next paragraph, one by one; the rest of the page waits in the dim. The page turns by itself when the light reaches its end.' });
+        u.setTog('Grow text to fill short pages', 'colGrow', 'Your size stays the smallest the text gets. When a chapter leaves room on its last page, the whole chapter is set a little larger to fill it, never spilling onto another page.');
+        if (set.colGrow) { if (!(+set.colGrowMax > 100)) set.colGrowMax = 150; u.setRange('Grow up to', 'colGrowMax', 110, 250, 10, v => v + '%'); }
         if (set.colOne === 'para') { if (!(+set.colDimP >= 0)) set.colDimP = 35; u.setRange('The other paragraphs', 'colDimP', 5, 90, 5, v => v + '% bright'); }
         u.setRange('Pages across', 'colN', 1, 6, 1, v => String(v)); u.setRange('Side margins', 'colSide', 0, 80, 2, v => v + ' px'); u.setRange('Top margin', 'colTop', 0, 80, 2, v => v + ' px'); u.setRange('Bottom margin', 'colBot', 0, 80, 2, v => v + ' px');
         u.setRange('Gap between columns', 'colGap', 4, 60, 2, v => v + ' px'); u.setTog('Lines between columns', 'colRule', 'A thin ruled line down the middle of each gap, as in a newspaper.'); if (!set.colLast) set.colLast = 'top'; u.setSeg('A chapter\'s last page', 'colLast', [['top', 'Even, at top'], ['middle', 'Even, centred'], ['fill', 'Filled down']], { top: 'Fewer, wider columns of even length, sitting at the top.', middle: 'Fewer, wider columns of even length, with the space left over shared above and below.', fill: 'Fewer, wider columns, each filled from top to bottom like the other pages, using only as many as the text needs.' }); u.setTog('Lines between paragraphs', 'colPRule', 'A thin ruled line across the column between one paragraph and the next.'); if (!set.colP5) set.colP5 = 'all'; u.setSeg('Which lines', 'colP5', [['all', 'Every paragraph'], ['five', 'Every fifth'], ['bold', 'Fifth darker']], { all: 'A line between every two paragraphs.', five: 'A line only after every fifth paragraph of the column (or page), so they come in fives.', bold: 'A line between every two paragraphs, every fifth one heavier and brighter.' }); if (!set.colRn) set.colRn = 'off'; u.setSeg('Numerals on those lines', 'colRn', [['off', 'Off'], ['col', 'Each column'], ['page', 'Each page']], { off: 'No numerals.', col: 'Tiny I, II, III… sitting on each line between paragraphs, starting again at I in every column. They take no room.', page: 'Tiny I, II, III… sitting on each line between paragraphs, starting again at I on every page. They take no room.' }); }
