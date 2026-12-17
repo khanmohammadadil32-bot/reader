@@ -1853,7 +1853,15 @@ function colRebalance(L, f, on) {
     if (how === 'fill') {      // as many wide columns as the text needs, each filled top to bottom like the other screens: the fewest that hold it all
       g.style.columnFill = 'auto';
       for (let k = 1; k <= CL.used; k++) { g.style.columnCount = k; if (ext().right <= g.clientWidth + 1) break; }
-    } else if (how === 'middle') {      // balanced, and the room left over shared above and below
+    }
+    if (set.colGrow) {      // grow text to fill short pages: this last page's text set larger, up to the limit, to fill its columns
+      const fz = parseFloat(f.style.fontSize), lh = parseFloat(f.style.lineHeight) || fz * 1.4, top = Math.max(1, Math.min(2.5, (+set.colGrowMax || 150) / 100) / (CL.grow || 1));
+      const size = k => { g.style.fontSize = (fz * k).toFixed(2) + 'px'; g.style.lineHeight = (lh * k).toFixed(2) + 'px'; };
+      const fits = () => { const e = ext(); return e.right <= g.clientWidth + 1 && (how === 'fill' || e.bottom <= CL.H + 1); };
+      let a = 1, b = top; size(b); if (fits()) a = b; else for (let i = 0; i < 7; i++) { const m = (a + b) / 2; size(m); if (fits()) a = m; else b = m; }
+      size(a);
+    }
+    if (how === 'middle') {      // balanced, and the room left over shared above and below
       const h = ext().bottom; g.style.top = (CL.lo + Math.max(0, (CL.H - h) / 2)).toFixed(0) + 'px';
     }
     g.style.visibility = ''; g.dataset.key = CL.key; colTops(g);
@@ -3980,7 +3988,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.14';
+const APP_VERSION = '2.15';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
