@@ -296,7 +296,7 @@ body.colOne #cols .cp { opacity: var(--cdim, .35); transition: opacity .25s; }  
 body.colOne #cols .cp.clit { opacity: 1; }
 body.colRn #cols .cp { position: relative; }
 #cols .cp.cbrk { height: 1.2em; }      /* a scene break: one blank line */
-#cols .segpage .cp.cbrk { margin: 0 !important; padding: 0; overflow: hidden; }      /* a scene break that turns the page: no room of its own beyond that */
+#cols .segpage .cp.cbrk { margin: 0 !important; padding: 0; }      /* a scene break that turns the page: no room of its own beyond that */
 #cols .cp.tw { font-family: var(--twin, inherit); font-size: calc(1em * var(--twAdj, 1)); }      /* its small letters made as tall as the reading font's */      /* the reading font's twin: same skeleton, other style */      /* tiny numerals sitting on the paragraph lines: they take no room */
 body.colRn #cols .cp[data-rn]::after { content: attr(data-rn); position: absolute; right: 0; top: var(--rnTop, -.35em); transform: translateY(-72%);      /* --rnTop: half the paragraph gap, in px, set with the layout */
   font: 400 max(7px, .42em)/1 var(--mono); letter-spacing: .04em; color: color-mix(in srgb, var(--fg) 60%, transparent); background: var(--bg); padding: 0 .35em; text-indent: 0; }      /* not above a paragraph that starts a column */
@@ -1842,7 +1842,18 @@ function colCard() {
     if (set.colGrow) {      // the whole chapter a little larger, evenly, so its last page is full: one density from first page to last, never an extra page
       const far = () => { const rg = document.createRange(); rg.selectNodeContents(f); const fl = f.getBoundingClientRect().left; let m = 0; for (const r of rg.getClientRects()) if (r.width > 0 && r.right - fl > m) m = r.right - fl; return m; };
       const pages = () => Math.max(1, Math.ceil((far() + gap * .5) / (W + gap) - 1e-6)), P = pages();
-      if (P > 1) {      // (one page only: its columns and size are chosen for comfort instead, when it's shown)
+      const segs = []; if (set.colSeg === 'page') { let cur = []; for (const c of f.children) { if (c.classList.contains('cbrk')) { if (cur.length) segs.push(cur); cur = []; } else cur.push(c); } if (cur.length) segs.push(cur); }
+      if (segs.length > 1) {      /* parts that each start a page: each part filled out on its own, evenly through that part (its own size), never onto another page */
+        CL.uni = true; const fz = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || fz * 1.4, psp0 = +set.psp >= 0 ? +set.psp : .7, cap = Math.max(1, Math.min(2.5, (+set.colGrowMax || 150) / 100));
+        const adj = +getComputedStyle(document.documentElement).getPropertyValue('--twAdj') || 1, fl = () => f.getBoundingClientRect().left;
+        for (const seg of segs) {
+          const end = () => { const l = fl(); let m = 0; for (const c of seg) for (const r of c.getClientRects()) if (r.width > 0 && r.right - l > m) m = r.right - l; return Math.max(0, Math.ceil((m + gap * .5) / (W + gap) - 1e-6) - 1); };
+          const E = end(), fits = () => end() <= E;
+          const most = (apply, hi, it) => { apply(hi); if (fits()) return hi; apply(1.01); if (!fits()) { apply(1); return 1; } let a = 1.01, b = hi; for (let i = 0; i < it; i++) { const m = (a + b) / 2; apply(m); if (fits()) a = m; else b = m; } apply(a); return a; };
+          most(k => { for (const c of seg) { const b = fz * (c.classList.contains('tw') ? adj : 1); c.style.fontSize = (b * k).toFixed(2) + 'px'; c.style.lineHeight = (lh * k).toFixed(2) + 'px'; } colSegs(f, n, W, H, gap); }, cap, 5);
+          most(m => { for (const c of seg) c.style.setProperty('--psp', (psp0 * m + (m - 1) * .3).toFixed(3) + 'em'); colSegs(f, n, W, H, gap); }, 1.8, 4);      // gaps only a little: a very short part stays short rather than airy
+        }
+      } else if (P > 1) {      // (one page only: its columns and size are chosen for comfort instead, when it's shown)
         CL.uni = true; const fz = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || fz * 1.4, psp0 = +set.psp >= 0 ? +set.psp : .7, cap = Math.max(1, Math.min(2.5, (+set.colGrowMax || 150) / 100));
         const most = (apply, hi) => { apply(hi); if (pages() <= P) return hi; let a = 1, b = hi; apply(1.01); if (pages() > P) { apply(1); return 1; } a = 1.01; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; apply(m); if (pages() <= P) a = m; else b = m; } apply(a); return a; };
         CL.grow = most(k => { f.style.fontSize = (fz * k).toFixed(2) + 'px'; f.style.lineHeight = (lh * k).toFixed(2) + 'px'; colSegs(f, n, W, H, gap); }, cap);
@@ -4065,7 +4076,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.20';
+const APP_VERSION = '2.21';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
