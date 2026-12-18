@@ -295,6 +295,8 @@ body.colRn #cols .cp.r5::after { color: color-mix(in srgb, var(--fg) 90%, transp
 body.colOne #cols .cp { opacity: var(--cdim, .35); transition: opacity .25s; }      /* one box at a time: the lit one bright, the rest waiting */
 body.colOne #cols .cp.clit { opacity: 1; }
 body.colRn #cols .cp { position: relative; }
+#cols .cp.cbrk { height: 1.2em; }      /* a scene break: one blank line */
+#cols .segpage .cp.cbrk { margin: 0 !important; padding: 0; overflow: hidden; }      /* a scene break that turns the page: no room of its own beyond that */
 #cols .cp.tw { font-family: var(--twin, inherit); font-size: calc(1em * var(--twAdj, 1)); }      /* its small letters made as tall as the reading font's */      /* the reading font's twin: same skeleton, other style */      /* tiny numerals sitting on the paragraph lines: they take no room */
 body.colRn #cols .cp[data-rn]::after { content: attr(data-rn); position: absolute; right: 0; top: var(--rnTop, -.35em); transform: translateY(-72%);      /* --rnTop: half the paragraph gap, in px, set with the layout */
   font: 400 max(7px, .42em)/1 var(--mono); letter-spacing: .04em; color: color-mix(in srgb, var(--fg) 60%, transparent); background: var(--bg); padding: 0 .35em; text-indent: 0; }      /* not above a paragraph that starts a column */
@@ -922,8 +924,19 @@ const mime = p => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gi
 
 /* which blocks are paragraphs: leaf text blocks (no blocks inside), outside headings/tables, with real words */
 function findParas(root) {
-  return [...root.querySelectorAll('p,div,blockquote,li,dd')].filter(el => !el.closest('#bar,#zcard') &&
+  const ps = [...root.querySelectorAll('p,div,blockquote,li,dd')].filter(el => !el.closest('#bar,#zcard') &&
     !el.querySelector(BLOCKS) && !el.closest('h1,h2,h3,h4,h5,h6,table,nav') && /[\p{L}\p{N}]/u.test(el.textContent));
+  /* scene breaks: a blank paragraph, a rule, a row of stars or an ornament between two paragraphs. The paragraph after one is
+     marked (data-brk). A book that puts blank paragraphs everywhere is only spacing its text, so then none count. */
+  const isP = new Set(ps); let pend = false, seen = false, marks = [];
+  for (const el of root.querySelectorAll('p,div,blockquote,li,dd,hr,h1,h2,h3,h4,h5,h6')) {
+    if (el.closest('#bar,#zcard,table,nav')) continue;
+    if (/^H\d$/.test(el.tagName)) { pend = false; continue; }
+    if (isP.has(el)) { if (pend && seen) marks.push(el); pend = false; seen = true; continue; }
+    if (el.tagName === 'HR' || (!el.querySelector('p,div,blockquote,li,dd,table,ul,ol') && !el.querySelector('img,svg,image') && !/[\p{L}\p{N}]/u.test(el.textContent) && !el.parentElement?.closest('p,li,dd'))) pend = true;
+  }
+  ps.forEach(p => delete p.dataset.brk); if (marks.length && marks.length <= ps.length / 4) marks.forEach(p => { p.dataset.brk = '1'; });
+  return ps;
 }
 
 /* books scanned with page-break damage: a paragraph that stops mid-sentence and a next one that carries
@@ -1761,8 +1774,12 @@ function colTops(f) {      // mark the paragraphs that begin at the top of a col
   if (rn && f.firstElementChild) f.style.setProperty('--rnTop', (-parseFloat(getComputedStyle(f.firstElementChild).marginBottom) / 2).toFixed(2) + 'px');
   let n = 0, pl = null, pp = -1;
   const cc = Math.max(1, parseInt(getComputedStyle(f).columnCount) || 1), pitch = (f.clientWidth - (cc - 1) * CL.gap) / cc + CL.gap;      // one column to the next
+  let afterBrk = false;
   for (const c of f.children) {
-    const r = c.getClientRects()[0], top = !!r && r.top - t0 < 3; c.classList.toggle('ctop', top);
+    if (c.classList.contains('cbrk')) { c.classList.remove('ctop', 'nr', 'r5', 'tw'); delete c.dataset.rn; if (prev) want.set(prev, (want.get(prev) || 0) | 2); prev = null; afterBrk = true; continue; }      // a scene break: the count starts again after it
+    const r0 = c.getClientRects()[0], top = !!r0 && (r0.top - t0 < 3 || afterBrk); c.classList.toggle('ctop', top);
+    if (afterBrk && r0) { n = 0; pl = Math.floor((r0.left - fb.left + CL.gap / 2) / pitch); pp = f.classList.contains('cflow2') ? 0 : Math.floor((r0.left - fb.left + CL.gap / 2) / CL.step); prev = c; afterBrk = false; want.set(c, tw.has(1) ? 1 : 0); delete c.dataset.rn; c.classList.remove('nr', 'r5'); continue; }
+    const r = r0;
     c.classList.remove('nr', 'r5');
     if (!r) { delete c.dataset.rn; continue; }
     // numbers start again at I in each column (or each page); the first line in it is I. Every fifth can stand out, or be the only one.
@@ -1779,6 +1796,18 @@ function colTops(f) {      // mark the paragraphs that begin at the top of a col
   for (const c of f.children) { const w = want.get(c) || 0, on = !!(w & 1) || (tw.has('last') && !!(w & 2)); if (c.classList.contains('tw') !== on) { c.classList.toggle('tw', on); changed = true; } }
   return changed;
 }
+/* Scene breaks begin a new page, when asked: each blank line between segments made just tall enough to fill out its page. */
+function colSegs(f, n, W, H, gap) {
+  const brks = f.querySelectorAll('.cp.cbrk'); if (!brks.length) return; brks.forEach(b => { b.style.height = ''; });
+  if (set.colSeg !== 'page') return;
+  const colW = (W - (n - 1) * gap) / n, pitch = colW + gap;
+  for (const b of brks) {
+    if (!b.nextElementSibling) continue; b.style.height = '0px';
+    const fb = f.getBoundingClientRect(), r = b.getBoundingClientRect(), col = Math.max(0, Math.floor((r.left - fb.left + gap / 2) / pitch)), y0 = Math.max(0, r.top - fb.top);
+    if (col % n === 0 && y0 < 2) continue;      // already at the top of a page
+    const target = (Math.floor(col / n) + 1) * n; b.style.height = Math.max(0, (H - y0) + (target - col - 1) * H - .5).toFixed(1) + 'px';
+  }
+}
 function colCard() {
   const card = $('#zcard'); if (card && !card.hidden) { card.hidden = true; card.replaceChildren(); delete card.dataset.sig; delete card.dataset.key; }
   scrHide();
@@ -1788,7 +1817,7 @@ function colCard() {
   const n = Math.max(1, Math.min(MATCH.mode === 'cols' && !window.AndroidApp ? 16 : 6, +set.colN || 4)), [sT, sR, sB, sL] = safeInsets(), cv = (k, d) => +set[k] >= 0 ? +set[k] : d;
   const side = cv('colSide', 24), lo = (innerWidth > innerHeight ? 0 : sT) + cv('colTop', 24),      /* sideways, the phone's top edge is clear (the camera sits at a side): Top margin 0 means the very top */ hi = innerHeight - sB - (set.footTap ? Math.max(4, cv('colBot', 34) - set.footfs * 2.3) : cv('colBot', 34)),      /* bar hidden till a tap: its room goes to the text */ W = innerWidth - sL - sR - 2 * side, H = hi - lo, gap = cv('colGap', 22);
   document.body.classList.toggle('colLow', cv('colBot', 34) < set.footfs * 2.3);      // text down into the footer: its page and chapter words step aside
-  const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, set.colPRule, (set.colTwin || []).join(), set.colLast, set.colRn, set.colP5, !!set.footTap, set.colGrow, set.colGrowMax, set.colCpl, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
+  const cs = getComputedStyle(R.paras[0]), key = [R.spine, R.decoGen, set.psp, n, W, H, gap, lo, side, set.colRule, set.colPRule, (set.colTwin || []).join(), set.colLast, set.colRn, set.colP5, !!set.footTap, set.colGrow, set.colGrowMax, set.colCpl, set.colSeg, cs.fontSize, cs.fontFamily, cs.lineHeight, set.sline].join('|');
   const f = L.firstChild;
   L.hidden = false;      // laid out where it can be measured
   if (!CL || CL.key !== key) {
@@ -1797,12 +1826,28 @@ function colCard() {
       c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); c.querySelectorAll('.scur,.sdone,.snext,.w').forEach(e => e.classList.remove('scur', 'sdone', 'snext')); f.append(c); });
     f.style.cssText = `position:absolute;left:${(sL + side).toFixed(0)}px;top:${lo}px;width:${W.toFixed(0)}px;height:${H}px;column-count:${n};column-gap:${gap.toFixed(0)}px;column-fill:auto;${set.colRule ? 'column-rule:1px solid color-mix(in srgb, var(--fg) 45%, transparent);' : ''}font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight}`;
     CL = { key, step: W + gap, k: -1, grow: 1, gap };
-    if (Array.isArray(set.colTwin) && set.colTwin.length) { f.style.transform = 'none'; for (let i = 0; i < 4 && colTops(f); i++); }      // the twin font's paragraphs first, as they shift the lines a little; again until they stay put
+    for (const c of [...f.children]) if (c.dataset.brk) { const b = document.createElement('div'); b.className = 'cp cbrk'; c.before(b); delete c.dataset.brk; }      // a scene break: a blank line of its own (it belongs to no paragraph)
+    f.classList.toggle('segpage', set.colSeg === 'page'); f.style.transform = 'none';
+    if (Array.isArray(set.colTwin) && set.colTwin.length) { for (let i = 0; i < 4 && colTops(f); i++); }      // the twin font's paragraphs first, as they shift the lines a little; again until they stay put
+    colSegs(f, n, W, H, gap);
+    CL.uni = false;
+    if (set.colGrow) {      // the whole chapter a little larger, evenly, so its last page is full: one density from first page to last, never an extra page
+      const far = () => { const rg = document.createRange(); rg.selectNodeContents(f); const fl = f.getBoundingClientRect().left; let m = 0; for (const r of rg.getClientRects()) if (r.width > 0 && r.right - fl > m) m = r.right - fl; return m; };
+      const pages = () => Math.max(1, Math.ceil((far() + gap * .5) / (W + gap) - 1e-6)), P = pages();
+      if (P > 1) {      // (one page only: its columns and size are chosen for comfort instead, when it's shown)
+        CL.uni = true; const fz = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || fz * 1.4, psp0 = +set.psp >= 0 ? +set.psp : .7, cap = Math.max(1, Math.min(2.5, (+set.colGrowMax || 150) / 100));
+        const most = (apply, hi) => { apply(hi); if (pages() <= P) return hi; let a = 1, b = hi; apply(1.01); if (pages() > P) { apply(1); return 1; } a = 1.01; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; apply(m); if (pages() <= P) a = m; else b = m; } apply(a); return a; };
+        CL.grow = most(k => { f.style.fontSize = (fz * k).toFixed(2) + 'px'; f.style.lineHeight = (lh * k).toFixed(2) + 'px'; colSegs(f, n, W, H, gap); }, cap);
+        most(m => { f.style.setProperty('--psp', (psp0 * m + (m - 1) * .3).toFixed(3) + 'em'); colSegs(f, n, W, H, gap); }, 2.5);      // what's left over: a touch more between paragraphs, the same all through
+      }
+    }
+    if (CL.uni && Array.isArray(set.colTwin) && set.colTwin.length) { for (let i = 0; i < 3 && colTops(f); i++); colSegs(f, n, W, H, gap); }
     const last = f.lastElementChild; CL.screens = Math.max(1, Math.ceil(((last ? last.offsetLeft + last.offsetWidth : W) + 1) / CL.step - 1e-6));
-    CL.starts = [...f.children].map(c => Math.floor(c.offsetLeft / CL.step));
+    const PS = [...f.children].filter(c => !c.classList.contains('cbrk'));      // the paragraphs, in order (not the scene breaks)
+    CL.starts = PS.map(c => Math.floor(c.offsetLeft / CL.step));
     // how many columns the last screen fills: fewer than all of them, and that screen is laid out again in just that many
     f.style.transform = 'none'; CL.n = n; CL.W = W; CL.gap = gap; CL.H = H; CL.x0 = sL + side; CL.lo = lo;
-    { const fl = f.getBoundingClientRect().left; CL.ends = [...f.children].map((c, i) => { const rs = c.getClientRects(), r = rs[rs.length - 1]; return r ? Math.max(CL.starts[i], Math.floor((r.left - fl + gap / 2) / CL.step)) : CL.starts[i]; }); }      // the page each paragraph ends on
+    { const fl = f.getBoundingClientRect().left; CL.ends = PS.map((c, i) => { const rs = c.getClientRects(), r = rs[rs.length - 1]; return r ? Math.max(CL.starts[i], Math.floor((r.left - fl + gap / 2) / CL.step)) : CL.starts[i]; }); }      // the page each paragraph ends on
     { const rg = document.createRange(); rg.selectNodeContents(f); const fl = f.getBoundingClientRect().left, rs = [...rg.getClientRects()].filter(r => r.width > 0);
       const far = rs.length ? Math.max(...rs.map(r => r.right)) - fl : W, colW = (W - (n - 1) * gap) / n;
       CL.screens = Math.max(CL.screens, Math.ceil((far + gap * .5) / CL.step - 1e-6));      // (a last paragraph running on into one more screen counts it)
@@ -1856,7 +1901,7 @@ function colRebalance(L, f, on) {
     let mid = false; if (para) { const b = document.createRange(); b.setStart(para, 0); b.setEnd(rg.startContainer, rg.startOffset); mid = b.toString().trim().length > 0; }
     g.replaceChildren(all.cloneContents());
     if (mid && g.firstElementChild) g.firstElementChild.style.textIndent = '0';
-    g.style.cssText = f.style.cssText; g.style.transform = 'none'; g.style.columnCount = CL.used; g.style.columnFill = 'balance'; g.style.visibility = 'hidden'; g.hidden = false;
+    g.querySelectorAll('.cbrk').forEach(b => { b.style.height = ''; }); g.style.cssText = f.style.cssText; g.style.transform = 'none'; g.style.columnCount = CL.used; g.style.columnFill = 'balance'; g.style.visibility = 'hidden'; g.hidden = false;
     const ext = () => { const r = document.createRange(); r.selectNodeContents(g); const gb = g.getBoundingClientRect(), rs = [...r.getClientRects()].filter(q => q.width > 0);
       return rs.length ? { right: Math.max(...rs.map(q => q.right)) - gb.left, bottom: Math.max(...rs.map(q => q.bottom)) - gb.top } : { right: 0, bottom: 0 }; };
     const how = set.colLast || 'top';
@@ -1864,7 +1909,7 @@ function colRebalance(L, f, on) {
       g.style.columnFill = 'auto';
       for (let k = 1; k <= CL.used; k++) { g.style.columnCount = k; if (ext().right <= g.clientWidth + 1) break; }
     }
-    if (set.colGrow) {      // a short last page, set for comfort: never fewer words to a page than set, never smaller, never more columns
+    if (set.colGrow && !CL.uni) {      // a short last page, set for comfort: never fewer words to a page than set, never smaller, never more columns
       /* Each way of setting it, 1 to all the columns: the text as large as still fits (up to the limit), and how long its lines then are.
          The one whose lines come nearest a comfortable length wins (about 45 characters: 40 to 50 is the usual advice for text in
          columns, 45 to 75 for a single one). Whatever room is left then goes between the paragraphs; the line spacing keeps its proportion. */
@@ -4012,7 +4057,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.17';
+const APP_VERSION = '2.18';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4345,7 +4390,8 @@ function renderSettings() {
       if (set.drPlace === 'scroll') { u.seg('Lighting', [['ruler', 'Reading ruler'], ['sets', 'Sentence sets']], set.drSMode || 'ruler', v => { set.drSMode = v; changed('drSMode'); }, (set.drSMode || 'ruler') === 'ruler' ? 'A band of whole lines is lit, like a ruler laid on the page; it moves a line at a time and rests on whole lines. Taps move it a ruler’s height.' : 'The reading point sweeps along each line word by word and rests at the end of a set of sentences.'); if ((set.drSMode || 'ruler') === 'ruler') { if (!(+set.drSLines >= 1)) set.drSLines = 3; } if ((set.drSMode || 'ruler') === 'ruler') u.setRange('Lines in the ruler', 'drSLines', 1, 8, 1, v => String(v)); if ((set.drSMode || 'ruler') === 'ruler') { u.seg('A tap moves', [['over', 'Past the next line'], ['ruler', 'A ruler’s height']], set.drSTap || 'over', v => { set.drSTap = v; changed('drSTap'); }, (set.drSTap || 'over') === 'over' ? 'The grey line just below the ruler ends just above it, in the same grey: the text steps through a mirror. That line is read in grey, not lit.' : 'The lines just below the ruler become its first lines.'); } }
       if (set.drPlace === 'columns') { if (!set.colN) set.colN = 4; for (const [k, d] of [['colSide', 24], ['colTop', 24], ['colBot', 34], ['colGap', 22]]) if (!(+set[k] >= 0)) set[k] = d;
         if (!set.colOne) set.colOne = 'page'; u.setSeg('Lights up', 'colOne', [['page', 'Whole page'], ['para', 'One box at a time']], { page: 'Each tap turns the page; all of it is lit.', para: 'Each tap lights the next paragraph, one by one; the rest of the page waits in the dim. The page turns by itself when the light reaches its end.' });
-        u.setTog('Fill short pages for comfort', 'colGrow', 'A chapter\'s last page, when it has room: fewer, wider columns and larger text, as near a comfortable line length as fits, then wider gaps between paragraphs. Never smaller than your size, never more columns than you set; full pages stay as they are.');
+        u.setTog('Fill the last page', 'colGrow', 'A chapter of several pages is set evenly a little larger, and its paragraphs a little further apart, until its last page is full: one density all through, never an extra page. A chapter of one page gets the columns and size nearest a comfortable line length. Never smaller than your size.');
+        if (!set.colSeg) set.colSeg = 'off'; u.setSeg('Scene breaks', 'colSeg', [['off', 'As a blank line'], ['page', 'Start a new page']], { off: 'A blank line (or a row of stars) between parts of a chapter stays a blank line.', page: 'Each part of a chapter begins on a page of its own, so a part can be seen whole. The count of fives starts again after each break.' });
         if (set.colGrow) { if (!(+set.colGrowMax > 100)) set.colGrowMax = 150; u.setRange('Grow up to', 'colGrowMax', 110, 250, 10, v => v + '%'); if (!(+set.colCpl >= 20)) set.colCpl = 45; u.setRange('Aim for lines of', 'colCpl', 30, 75, 5, v => v + ' letters'); u.note('Counting spaces. About 45 suits columns; 45 to 75 is the usual range for a single column.'); }
         if (set.colOne === 'para') { if (!(+set.colDimP >= 0)) set.colDimP = 35; u.setRange('The other paragraphs', 'colDimP', 5, 90, 5, v => v + '% bright'); }
         u.setRange('Pages across', 'colN', 1, 6, 1, v => String(v)); u.setRange('Side margins', 'colSide', 0, 80, 2, v => v + ' px'); u.setRange('Top margin', 'colTop', 0, 80, 2, v => v + ' px'); u.setRange('Bottom margin', 'colBot', 0, 80, 2, v => v + ' px');
