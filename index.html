@@ -939,6 +939,9 @@ function findParas(root) {
     if (isP.has(el)) { if (pend && seen) marks.push(el); pend = false; seen = true; continue; }
     if (el.tagName === 'HR' || (!el.querySelector('p,div,blockquote,li,dd,table,ul,ol') && !el.querySelector('img,svg,image') && !/[\p{L}\p{N}]/u.test(el.textContent) && !el.parentElement?.closest('p,li,dd'))) pend = true;
   }
+  // and a paragraph that ends with two line breaks (or one that starts with them): the blank line is inside the paragraph
+  const brs = (el, end) => { let k = 0, n = end ? el.lastChild : el.firstChild; while (n) { if (n.nodeType === 3 && !n.nodeValue.trim()) { n = end ? n.previousSibling : n.nextSibling; continue; } if (n.nodeName === 'BR') { k++; n = end ? n.previousSibling : n.nextSibling; continue; } break; } return k; };
+  ps.forEach((p, i) => { if (i + 1 < ps.length && brs(p, true) >= 2 && !marks.includes(ps[i + 1])) marks.push(ps[i + 1]); if (i > 0 && brs(p, false) >= 2 && !marks.includes(p)) marks.push(p); });
   ps.forEach(p => delete p.dataset.brk); if (marks.length && marks.length <= ps.length / 4) marks.forEach(p => { p.dataset.brk = '1'; });
   return ps;
 }
@@ -1826,7 +1829,8 @@ function colCard() {
   L.hidden = false;      // laid out where it can be measured
   if (!CL || CL.key !== key) {
     f.replaceChildren();
-    R.paras.forEach((q, i) => { const c = q.cloneNode(true); c.className = 'cp'; c.removeAttribute('id'); c.removeAttribute('style'); c.dataset.i = i;
+    R.paras.forEach((q, i) => { const c = q.cloneNode(true); c.className = 'cp'; for (const end of [0, 1]) for (let n = end ? c.lastChild : c.firstChild; n && (n.nodeName === 'BR' || (n.nodeType === 3 && !n.nodeValue.trim()));) { const m = end ? n.previousSibling : n.nextSibling; n.remove(); n = m; }      // line breaks at either end: the scene break has its own blank line
+       c.removeAttribute('id'); c.removeAttribute('style'); c.dataset.i = i;
       c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); c.querySelectorAll('.scur,.sdone,.snext,.w').forEach(e => e.classList.remove('scur', 'sdone', 'snext')); f.append(c); });
     f.style.cssText = `position:absolute;left:${(sL + side).toFixed(0)}px;top:${lo}px;width:${W.toFixed(0)}px;height:${H}px;column-count:${n};column-gap:${gap.toFixed(0)}px;column-fill:auto;${set.colRule ? 'column-rule:1px solid color-mix(in srgb, var(--fg) 45%, transparent);' : ''}font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight}`;
     CL = { key, step: W + gap, k: -1, grow: 1, gap };
@@ -4061,7 +4065,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.19';
+const APP_VERSION = '2.20';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
