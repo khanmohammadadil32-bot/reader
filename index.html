@@ -636,6 +636,10 @@ if (FOLLOW) {      // a following column: shows, never saves
     throw new Error('Paragraph Reader is shown in phone-sized windows');
   } }
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+if (FRAMED && !FOLLOW) {      // on a laptop the page is a phone's screen made bigger: the settings are shown at the laptop's own size, a side panel, not half the screen
+  const z = () => { const p = $('#panel'), fe = window.frameElement; if (!p || !fe) return; const k = fe.getBoundingClientRect().width / innerWidth; p.style.zoom = k > 1.15 ? (1 / k).toFixed(3) : ''; };
+  addEventListener('DOMContentLoaded', z); addEventListener('resize', z); try { window.parent.addEventListener('resize', () => setTimeout(z, 50)); } catch {}
+}
 if (FRAMED && !FOLLOW) addEventListener('keydown', e => {      // keys passed on from the holding page (laptop): they don't scroll by themselves, so the library is scrolled here
   if (e.isTrusted || !$('#library') || $('#library').hidden || !$('#panel')?.hidden) return;
   const se = document.scrollingElement, h = innerHeight, d = { ArrowDown: 60, ArrowUp: -60, PageDown: h * .85, PageUp: -h * .85, ' ': e.shiftKey ? -h * .85 : h * .85 }[e.key];
@@ -4057,7 +4061,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.18';
+const APP_VERSION = '2.19';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
