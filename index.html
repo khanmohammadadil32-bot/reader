@@ -389,6 +389,7 @@ body.paged #reader { padding-bottom: 100vh; }
 #panel { position: fixed; z-index: 41; background: var(--panel); color: var(--fg); display: flex; flex-direction: column;
   inset: auto 0 0 0; max-height: 86vh; border-radius: 14px 14px 0 0; border-top: 1px solid var(--line); padding-bottom: var(--sab); font-family: var(--ui); }
 @media (min-width: 760px) { #panel { inset: 0 0 0 auto; width: 400px; max-height: none; border-radius: 0; border-left: 1px solid var(--line); border-top: 0; } }
+#panel.side { inset: 0 0 0 auto; width: 400px; max-height: none; border-radius: 0; border-left: 1px solid var(--line); border-top: 0; }      /* on a laptop showing a phone's screen: always the side panel */
 #panel .top { display: flex; align-items: center; gap: 6px; padding: 12px 12px 0; }
 #panel .top .title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
 .close { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--well); cursor: pointer; font-size: 1.1rem; }
@@ -637,7 +638,7 @@ if (FOLLOW) {      // a following column: shows, never saves
   } }
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 if (FRAMED && !FOLLOW) {      // on a laptop the page is a phone's screen made bigger: the settings are shown at the laptop's own size, a side panel, not half the screen
-  const z = () => { const p = $('#panel'), fe = window.frameElement; if (!p || !fe) return; const k = fe.getBoundingClientRect().width / innerWidth; p.style.zoom = k > 1.15 ? (1 / k).toFixed(3) : ''; };
+  const z = () => { const p = $('#panel'), fe = window.frameElement; if (!p || !fe) return; const k = fe.getBoundingClientRect().width / innerWidth; p.style.zoom = k > 1.15 ? (1 / k).toFixed(3) : ''; p.classList.toggle('side', k > 1.15); };
   addEventListener('DOMContentLoaded', z); addEventListener('resize', z); try { window.parent.addEventListener('resize', () => setTimeout(z, 50)); } catch {}
 }
 if (FRAMED && !FOLLOW) addEventListener('keydown', e => {      // keys passed on from the holding page (laptop): they don't scroll by themselves, so the library is scrolled here
@@ -4086,7 +4087,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.23';
+const APP_VERSION = '2.24';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
@@ -4421,7 +4422,7 @@ function renderSettings() {
         if (!set.colOne) set.colOne = 'page'; u.setSeg('Lights up', 'colOne', [['page', 'Whole page'], ['para', 'One box at a time']], { page: 'Each tap turns the page; all of it is lit.', para: 'Each tap lights the next paragraph, one by one; the rest of the page waits in the dim. The page turns by itself when the light reaches its end.' });
         u.setTog('Fill the last page', 'colGrow', 'A chapter of several pages is set evenly a little larger, and its paragraphs a little further apart, until its last page is full: one density all through, never an extra page. A chapter of one page gets the columns and size nearest a comfortable line length. Never smaller than your size.');
         if (!set.colSeg) set.colSeg = 'off'; u.setSeg('Scene breaks', 'colSeg', [['off', 'As a blank line'], ['page', 'Start a new page']], { off: 'A blank line (or a row of stars) between parts of a chapter stays a blank line.', page: 'Each part of a chapter begins on a page of its own, so a part can be seen whole. The count of fives starts again after each break.' });
-        if (set.colGrow) { if (!(+set.colGrowMax > 100)) set.colGrowMax = 150; u.setRange('Grow up to', 'colGrowMax', 110, 250, 10, v => v + '%'); if (!(+set.colCpl >= 20)) set.colCpl = 45; u.setRange('Aim for lines of', 'colCpl', 30, 75, 5, v => v + ' letters'); u.note('Counting spaces. About 45 suits columns; 45 to 75 is the usual range for a single column.'); }
+        if (set.colGrow) { if (!(+set.colGrowMax > 100)) set.colGrowMax = 150; u.setRange('Grow up to', 'colGrowMax', 110, 250, 10, v => v + '%'); if (set.colSeg !== 'page') { if (!(+set.colCpl >= 20)) set.colCpl = 45; u.setRange('Aim for lines of', 'colCpl', 30, 75, 5, v => v + ' letters'); u.note('Only for a chapter of a single page: it picks the number of columns and the size whose lines come nearest this length (counting spaces). About 45 suits columns; 45 to 75 is the usual range for a single column.'); } }
         if (set.colOne === 'para') { if (!(+set.colDimP >= 0)) set.colDimP = 35; u.setRange('The other paragraphs', 'colDimP', 5, 90, 5, v => v + '% bright'); }
         u.setRange('Pages across', 'colN', 1, 6, 1, v => String(v)); u.setRange('Side margins', 'colSide', 0, 80, 2, v => v + ' px'); u.setRange('Top margin', 'colTop', 0, 80, 2, v => v + ' px'); u.setRange('Bottom margin', 'colBot', 0, 80, 2, v => v + ' px');
         u.setRange('Gap between columns', 'colGap', 4, 60, 2, v => v + ' px'); u.setTog('Lines between columns', 'colRule', 'A thin ruled line down the middle of each gap, as in a newspaper.'); if (!set.colLast) set.colLast = 'top'; u.setSeg('A chapter\'s last page', 'colLast', [['top', 'Even, at top'], ['middle', 'Even, centred'], ['fill', 'Filled down']], { top: 'Fewer, wider columns of even length, sitting at the top.', middle: 'Fewer, wider columns of even length, with the space left over shared above and below.', fill: 'Fewer, wider columns, each filled from top to bottom like the other pages, using only as many as the text needs.' }); u.setTog('Lines between paragraphs', 'colPRule', 'A thin ruled line across the column between one paragraph and the next.'); if (!set.colP5) set.colP5 = 'all'; u.setSeg('Which lines', 'colP5', [['all', 'Every paragraph'], ['five', 'Every fifth'], ['bold', 'Fifth darker']], { all: 'A line between every two paragraphs.', five: 'A line only after every fifth paragraph of the column (or page), so they come in fives.', bold: 'A line between every two paragraphs, every fifth one heavier and brighter.' }); { const tw = Array.isArray(set.colTwin) ? set.colTwin : [];      // several at once: a tap turns one on or off
