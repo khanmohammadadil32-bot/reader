@@ -167,6 +167,10 @@ body.prog-off #progress { display: none; }
 #topfill { position: absolute; left: 0; top: 0; width: 100%; height: 0; z-index: -1; background: var(--card); pointer-events: none; }
 /* sentence pace: which sentence of the chapter this is, small and out of the way in the top right */
 #sentCount[hidden] { display: none; }
+#topTap { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; gap: 14px; justify-content: center; align-items: center; padding: max(8px, var(--sat, 0px)) max(20px, var(--sar)) 8px max(20px, var(--sal));
+  background: var(--bg); border-bottom: 1px solid var(--line); font: 500 var(--footfs)/1.3 var(--mono); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity .2s; white-space: nowrap; }
+#topTap .ti { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+body.footTap.footShow #topTap { opacity: 1; }      /* with the bottom bar, on a tap: where you are, over the top margin */
 body.skein #footPage, body.skein #footChap { visibility: hidden; }
 #sentCount .ti { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sentCount .n { flex: none; }
@@ -3933,7 +3937,15 @@ function closePanel() { $('#panel').hidden = true; $('#scrim').hidden = true; }
 /* Bottom bar hidden until a tap: the first tap only shows it (for 4 s, longer while it is being used); the volume keys never do. */
 let footT = 0;
 function footClasses() { document.body.classList.toggle('colPRule', !!set.colPRule); document.body.classList.toggle('colRn', set.colRn === 'col' || set.colRn === 'page'); document.body.classList.toggle('footTap', !!set.footTap); }
-function footShow(ms = 4000) { document.body.classList.add('footShow'); clearTimeout(footT); footT = setTimeout(() => document.body.classList.remove('footShow'), ms); }
+function topTapFill() {      // the chapter's name, its number of all, and which part of it (between scene breaks) this is
+  let t = $('#topTap'); if (!t) { t = document.createElement('div'); t.id = 'topTap'; document.body.append(t); }
+  if (!R) { t.replaceChildren(); return; }
+  const ti = document.createElement('span'), n = document.createElement('span'); ti.className = 'ti'; ti.textContent = chapterLabel(R.spine) || ''; n.textContent = `Chapter ${R.spine + 1} of ${R.book.spine.length}`;
+  const parts = [ti, n], brk = R.paras.reduce((a, p) => a + (p.dataset.brk ? 1 : 0), 0);
+  if (brk) { let k = 1; for (let i = 0; i <= Math.max(0, R.lit) && i < R.paras.length; i++) if (i && R.paras[i].dataset.brk) k++; const p = document.createElement('span'); p.textContent = `Part ${k} of ${brk + 1}`; parts.push(p); }
+  t.replaceChildren(...parts);
+}
+function footShow(ms = 4000) { try { topTapFill(); } catch {} document.body.classList.add('footShow'); clearTimeout(footT); footT = setTimeout(() => document.body.classList.remove('footShow'), ms); }
 window.addEventListener('click', e => {
   if (!document.body.classList.contains('footTap') || e.target.closest('#panel, #scrim, .dlg, dialog')) return;
   if (e.target.closest('#foot')) { footShow(6000); return; }
@@ -4113,7 +4125,7 @@ function chapterLabel(s) {
 /* ================= Settings =================
    Two tabs. Reading: how the text is revealed: pick a mode, then see only that mode's options.
    Display: how the text looks. Everyday choices sit in the open; fine-tuning folds away. */
-const APP_VERSION = '2.26';
+const APP_VERSION = '2.27';
 const UIOPEN = new Set();
 function UI(pane, again) {
   const keep = pane.scrollTop; pane.textContent = ''; pane.className = 'pane ui';
